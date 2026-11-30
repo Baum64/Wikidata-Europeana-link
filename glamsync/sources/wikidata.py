@@ -359,7 +359,7 @@ SELECT ?item ?value ?rank WHERE {
 
     def entity_claims(self, qids: Iterable[str], props: Iterable[str], batch: int = 50) -> dict[str, dict]:
         """Über die Wikidata-API (nicht den Query-Service, der schnell drosselt), immer aktuell:
-        QID → {labels: {sprache: label}, claims: {P: [{value, rank, refs, quals, id}]}}.
+        QID → {labels: {sprache: label}, claims: {P: [{value, rank, refs, quals, qual_props, id}]}}.
         Werte: Item-ID, Zeichenkette oder Zeitstring; deprecated-Aussagen sind enthalten."""
         props = list(props)
         out: dict[str, dict] = {}
@@ -377,7 +377,8 @@ SELECT ?item ?value ?rank WHERE {
                         if isinstance(v, dict):
                             v = v.get("id") or v.get("time") or v
                         sts.append({"value": v, "rank": st.get("rank"), "id": st.get("id"),
-                                    "refs": len(st.get("references", [])), "quals": len(st.get("qualifiers", {}))})
+                                    "refs": len(st.get("references", [])), "quals": len(st.get("qualifiers", {})),
+                                    "qual_props": sorted(st.get("qualifiers", {}))})
                     claims[prop] = sts
                 out[q] = {"labels": {k: x["value"] for k, x in e.get("labels", {}).items()}, "claims": claims}
         return out

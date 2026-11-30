@@ -14,6 +14,7 @@ Das Tool schreibt **niemals selbst** in Wikidata.
 | P227 | GND | z. B. `2022341-9` (Zweitschlüssel) |
 | P214 | VIAF | nur übernommen, wenn die Quelle genau einen Wert hat |
 | P213 | ISNI | 16 Zeichen **ohne Leerzeichen**, z. B. `0000000123531945` |
+| P13081 | DDB institution ID | 32 Zeichen `A–Z`/`0–9`, z. B. `2232YVSIZTZYDAZIBI25LW3TZUY6DZVH` (nur DDB-Institutionen, seit 28.11.2026) |
 | P7917 | Museums in Austria Code | `M` + 5 Ziffern, z. B. `M10072` (nur Registerabgleich) |
 
 > Status (15.11.2026): Erkundung, Abgleich und Export implementiert; Trockenlauf für Deutschland durchgeführt.
@@ -65,7 +66,7 @@ python -m glamsync compare --country Q183 --limit 25
 python -m glamsync compare --country Q183
 
 # QuickStatements aus dem letzten Abgleich schreiben (alle oder gezielt)
-python -m glamsync export-qs
+python -m glamsync export-qs                     # Land Q183; sonst --country Q40 usw.
 python -m glamsync export-qs --property P7704 --action new
 
 # Rohdaten einzeln abrufen und unter data/ ablegen
@@ -91,11 +92,14 @@ Zwischenstände unter `data/` (z. B. `gnd_results_<land>_<datum>.json`) behalten
 
 | Datei | Inhalt |
 |---|---|
-| `<datum>_summary.md` | Zählungen: Grundmenge vorher → nachher-Potenzial, Zuordnung, Klassifikation, QS-Umfang |
-| `<datum>_report.csv` | eine Zeile je Quell-Einrichtung (Klassifikation je Property, Trefferquelle) plus Zeilen `nur_wikidata` für reine Formatbefunde; Trennzeichen `;` |
-| `<datum>_kandidaten_namen.csv` | nicht zugeordnete Einrichtungen mit ähnlich benannten Items, **nur zur Handprüfung** |
-| `<datum>_<P>_{neu,korrektur,loeschen}_partNN.txt` | max. 500 Zeilen je Datei; Korrekturpaare (Löschen + Neu) werden nicht getrennt; `loeschen` = ungültige Werte |
-| `<datum>_results.json` | vollständige Ergebnisse, Grundlage für `export-qs` |
+| `<datum>_summary_<land>.md` | Zählungen: Grundmenge vorher → nachher-Potenzial, Zuordnung, Klassifikation, QS-Umfang |
+| `<datum>_report_<land>.csv` | eine Zeile je Quell-Einrichtung (Klassifikation je Property, Trefferquelle) plus Zeilen `nur_wikidata` für reine Formatbefunde; Trennzeichen `;` |
+| `<datum>_kandidaten_namen_<land>.csv` | nicht zugeordnete Einrichtungen mit ähnlich benannten Items, **nur zur Handprüfung** |
+| `<datum>_<P>_<land>_{neu,korrektur,loeschen}_partNN.txt` | max. 500 Zeilen je Datei; Korrekturpaare (Löschen + Neu) werden nicht getrennt; `loeschen` = ungültige Werte |
+| `<datum>_results_<land>.json` | vollständige Ergebnisse, Grundlage für `export-qs --country <land>` |
+
+Das Land steht seit 28.11.2026 im Namen, damit Läufe für mehrere Länder am selben Tag nebeneinander
+bestehen; ältere Läufe heißen `<datum>_summary.md` usw. (`export-qs` findet sie weiterhin).
 
 Beispiel für eine neue Aussage mit Quellenangabe:
 
@@ -108,9 +112,30 @@ Q170109|P7704|"organisation/4349"|S248|Q234110|S813|+2026-11-15T00:00:00Z/11
 Zuordnung einer Einrichtung zu einem Wikidata-Item, in dieser Reihenfolge:
 
 1. Europeana `sameAs` → Wikidata-QID (Weiterleitungen werden aufgelöst)
-2. ISIL (P791), exakt, ohne Beachtung der Groß-/Kleinschreibung
-3. GND (P227), exakt
-4. Kein automatischer Namensabgleich, ähnliche Namen nur in `<datum>_kandidaten_namen.csv`
+2. DDB-Institutions-ID (P13081), exakt: DDB-Einrichtungen, die Wikidata schon verlinkt
+3. ISIL (P791), exakt, ohne Beachtung der Groß-/Kleinschreibung
+4. GND (P227), exakt
+5. Kein automatischer Namensabgleich, ähnliche Namen nur in `<datum>_kandidaten_namen.csv`
+
+**DDB-Institutions-ID (P13081, seit 28.11.2026).** Jede DDB-Einrichtung bringt ihre eigene ID mit.
+Ist sie in Wikidata schon eingetragen, gilt sie als Schlüssel; so werden auch DDB-Einrichtungen ohne
+ISIL und GND zugeordnet (nur 1.816 der 4.414 DDB-Archive, -Bibliotheken und -Museen haben eine
+davon). Fehlt sie an einem Item, das über ISIL oder GND zugeordnet ist, entsteht ein Vorschlag mit
+Fundstelle DDB (S248 Q621630). Wie bei `organisations` zählt dabei der Name: Gleicht der DDB-Name
+einem Label oder Alias des Items (alle Sprachen; ohne Groß-/Kleinschreibung, Diakritika, Satzzeichen),
+steht der Vorschlag in `<datum>_P13081_<land>_neu_partNN.txt`. Sonst (Status `name_pruefen`) steht er
+**auskommentiert** in `<datum>_P13081_<land>_pruefen_partNN.txt`, mit einer Kommentarzeile darüber
+(beide Namen, Zuordnungsweg, Ähnlichkeit), höchste Ähnlichkeit zuerst. Grund: Über eine gemeinsame
+ISIL oder GND landet die DDB-ID sonst leicht an der Haupt- statt an der Teileinrichtung (z. B.
+„Archiv der FernUniversität in Hagen“ ↔ „Universitätsbibliothek der Fernuniversität Hagen“).
+Geprüfte Zeilen entkommentieren, den Rest vor dem Einspielen mit `grep -v '^#'` entfernen.
+P13081 ist einwertig: Führen
+zwei DDB-Einrichtungen auf dasselbe Item (z. B. Haupt- und Teileinrichtung mit derselben GND), oder
+hat das Item schon eine andere DDB-ID, wird nur berichtet. Stand 28.11.2026 haben 3.301 deutsche
+Items eine P13081.
+
+Ein Wert, den die Rückwärtssuche schon am selben Item findet, wird nie als neu vorgeschlagen, auch
+wenn die Itemdaten aus einem älteren Cache stammen (Status `identisch`, Hinweis „Itemdaten veraltet“).
 
 Klassifikation je Property:
 
@@ -130,10 +155,12 @@ Identifikatoren der beteiligten Items auf Formatfehler. Korrekturen bei
 `organisation/…` werden nur vorgeschlagen, wenn es die ID in der Europeana-Organisationsliste
 gibt; dann wird Europeana als Fundstelle gesetzt.
 
-**Ungültige Werte** (nicht reparierbares Format, z. B. Objekt-IDs `item/…` in P7704, die zu P727
-gehören, Werte ohne Präfix, `DE-MUS` ohne Nummer) werden **zur Löschung vorgeschlagen**
+**Ungültige Werte** (nicht reparierbares Format, z. B. Europeana-Objekt-IDs `item/…` in P7704,
+Werte ohne Präfix, `DE-MUS` ohne Nummer) werden **zur Löschung vorgeschlagen**
 (`<datum>_<P>_loeschen_partNN.txt`, Aktion `delete`), sofern die Aussage weder
-Quellen noch Qualifier hat; sonst nur Bericht. Objekt-IDs ggf. vorher nach P727 übertragen.
+Quellen noch Qualifier hat; sonst nur Bericht. Für Europeana-Objekt-IDs gibt es keine Property:
+P727 „Europeana ID“ wurde am 29.03.2020 gelöscht („Not a persistent identifier“). Stand 28.11.2026
+stehen nur noch zwei solche Werte in P7704.
 Dubletten (ein P7704-Wert an mehreren Items) erscheinen nur im Bericht; für sie gibt es auch
 keine Formatkorrektur.
 
@@ -336,7 +363,7 @@ P571 und P576 des Items live und füllt im Bericht die Spalten `gnd_zeitraum`, `
 **`--propose-dates`** (Standard aus) schreibt den Zeitraum des GND-Satzes als **Qualifikator an die
 P227-Aussage**: P580 (Startzeitpunkt) und P582 (Endzeitpunkt), jeweils mit Jahresgenauigkeit. Die
 Angaben beschreiben, wann der GND-Satz bzw. die Namensform galt, und nicht Gründung oder Auflösung
-der Einrichtung. Deshalb gibt es keine P571/P576 am Item. Ein Ende in der GND ist meist eine
+der Einrichtung. Deshalb gibt es keine P571 am Item und P576 nur im Sonderfall unten. Ein Ende in der GND ist meist eine
 Umbenennung und als Datum der Einrichtung oft falsch. Auch frühere Namensformen bekommen ihren
 Zeitraum. Bedingungen:
 - Status `vorhanden` (GND an genau einem Item) und genau eine nicht-deprecated P227-Aussage mit
@@ -351,6 +378,18 @@ Zeitraum. Bedingungen:
 QuickStatements ergänzt bei gleichem P227-Wert die vorhandene Aussage und legt keine zweite an.
 Eine eigene Fundstelle bekommt der Qualifikator nicht; er stammt aus dem Satz, auf den die
 Aussage selbst verweist.
+
+**P576 bei aufgelösten Einrichtungen** (ebenfalls `--propose-dates`): Für Items mit Anmerkung
+`historisch_in_wikidata` (GND abgeschlossen, ohne Nachfolger; Item ohne P576) wird das GND-Endjahr als
+P576 vorgeschlagen, mit Jahresgenauigkeit und Quelle S248 Q36578 + S227 (GND-ID) + S813. Es gelten
+dieselben Bedingungen wie oben: genaues Jahr, ein Wert, nicht in der Zukunft, Beginn nicht nach Ende.
+Ist schon irgendeine P576-Aussage vorhanden, auch deprecated oder „unbekannter Wert“, entsteht kein
+Vorschlag.
+
+| Datei | Bedingung |
+|---|---|
+| `<datum>_P576_gnd_<land>_neu_partNN.txt` | P571 des Items enthält das genaue GND-Beginnjahr (gleiche Lebensdauer), und das Item trägt keine weitere P227, die laut GND offen ist |
+| `<datum>_P576_gnd_<land>_pruefen_partNN.txt` | sonst, auskommentiert (`## ` Grund, `#` Befehl). Hier endete oft nur ein GND-Satz (Teil, Phase, Ost/West), und die Einrichtung besteht weiter, z. B. Hamburg Museum (GND 2006–2015, P571 1908) |
 
 **Umgelenkte und gelöschte P227 in Wikidata.** Geprüft werden alle P227-Werte des Pools und alle
 alten IDs, deren Endziel eine Einrichtung des Laufs ist. Ketten werden bis zum Endziel aufgelöst.
@@ -742,7 +781,7 @@ Kandidaten von Organisationen ohne Objekte stehen in `…_kandidaten_ohne_objekt
 Hinweiszeile und darunter der Befehl, beide mit `#`:
 
 ```
-# organisation/5120 „Moldova Iași National Museum Complex - Art Museum“ ↔ Q18540862 „Muzeul de Artă Iași“ – kein Name gleich (Ähnlichkeit 0.39)
+## organisation/5120 „Moldova Iași National Museum Complex - Art Museum“ ↔ Q18540862 „Muzeul de Artă Iași“ – kein Name gleich (Ähnlichkeit 0.39)
 #Q18540862|P7704|"organisation/5120"|S248|Q234110|S813|+2026-11-27T00:00:00Z/11
 ```
 
@@ -843,6 +882,94 @@ Landessprachen, 377 Anführungszeichen, 215 Label nur in fremder Sprache, 24 feh
 Bei rund 4.700 Items mit mehreren Labels ist das zweite fast immer eine maschinelle Übersetzung
 (meist id: „Perpustakaan …“, auch hy); sie wird nicht übernommen.
 
+## Ort (P625, P131, P6375, P281): Items mit deutscher ISIL
+
+```bash
+python -m glamsync locations --country Q183     # zunächst nur Deutschland
+```
+
+Quelle ist die **Standortadresse** des deutschen ISIL-Verzeichnisses (Feld 032P mit `$2 = S`; daneben
+gibt es Post-, Fernleih- und weitere Anschriften, die nicht verwendet werden), CC0. Rund 87 % der
+Einträge haben Straße, PLZ, Ort und Koordinaten, rund 40 % den amtlichen Gemeindeschlüssel (AGS).
+Zugeordnet wird nur über die ISIL am Item (exakt). Vorhandene Werte werden geprüft (nur Bericht),
+fehlende ergänzt; Fundstelle S248 Q28657655 + S791 (die ISIL) + S813.
+
+| Property | ergänzt, wenn sie fehlt | Prüfung vorhandener Werte (nur Bericht) |
+|---|---|---|
+| P625 Koordinaten | Registerkoordinaten `@lat/lon` | Abstand < 1 km `vorhanden`, 1–10 km `abweichend`, > 10 km `weit`; Spalten mit dem Abstand der DDB-Koordinaten zu Wikidata und Register als Gegenprobe |
+| P131 Verwaltungseinheit | Gemeinde über AGS → P439 (nur bestehende Gemeinden); ohne AGS über den Ortsnamen im Bundesland, nur wenn eindeutig | gleich oder feiner (Ortsteil der Gemeinde) `vorhanden`; übergeordnet (Landkreis) `groeber`; sonst `abweichend` |
+| P6375 Adresse | `de:"Straße Nr., PLZ Ort"` in der Schreibweise des Registers | PLZ in der Adresse weicht ab → `abweichend` |
+| P281 PLZ | PLZ des Standorts | andere PLZ → `abweichend` |
+
+Nicht bearbeitet (nur Bericht):
+- **Teileinrichtungen am Standort der Haupteinrichtung:** Haupteinrichtung aus Feld 029R `$e` oder aus der
+  ISIL-Form (`DE-7-050` → `DE-7`), gleiche Straße + PLZ oder weniger als 50 m. Teileinrichtungen mit
+  eigenem Standort werden bearbeitet.
+- **Nicht physische Items:** Sind alle Klassen (P31) Unterklassen von Datensatz, Datenbank, Normdatei,
+  Katalog, Website, Webportal, virtueller/digitaler Bibliothek, virtuellem Museum, digitalisierter Sammlung,
+  Fachinformationsdienst, Projekt oder Software (`locations.VIRTUAL_ROOTS`), bekommt das Item keinen Ort
+  (`nicht_physisch`, z. B. GND Q36578 mit ISIL DE-588, DDB, EZB). Ist nur ein Teil der Klassen so
+  (Bibliotheksverbund + Verbundkatalog, Archiv + Datenbank), werden die Vorschläge auskommentiert.
+  Schon eingespielte eigene Ortsaussagen an nicht physischen Items (einzige Fundstelle S248 ISIL-Verzeichnis
+  + S791) stehen als Löschzeilen in `<datum>_<P>_ort_Q183_loeschen_partNN.txt` (`-Q…|P6375|de:"…"`);
+  Aussagen mit weiteren Fundstellen oder Qualifikatoren bleiben.
+- **Ort am Sitz (P159):** Trägt eine P159-Aussage Ortsangaben als Qualifikator (P625, P6375 oder P281,
+  z. B. die Deutsche Nationalbibliothek Q27302 mit Frankfurt und Leipzig), wird kein Ort nachgetragen
+  (`sitz_p159`).
+
+**Sitz (P159) befüllen.** Hat das Item P159 ohne Ortsqualifikator und liegt genau eine (nicht beendete)
+P159-Aussage in der Gemeinde des Standorts (Wert = Gemeinde oder darin, z. B. ein Gebäude), bekommt diese
+Aussage P625, P6375 und P281 als Qualifikatoren (`<datum>_P159_ort_Q183_neu`). Fehlende Hauptaussagen werden
+dann nicht ergänzt (`am_sitz`), wie bei Q27302. Auskommentiert (`pruefen`), wenn der Name kaum passt, die
+Ortsprobe scheitert oder vorhandene Hauptaussagen dem Register widersprechen. Steht in P159 nur Land oder
+Landkreis, bleibt es bei den Hauptaussagen. Items mit mehreren ISIL an verschiedenen Standorten bekommen je
+Standort eine P159-Aussage, immer auskommentiert; liegen zwei Standorte in derselben Gemeinde, würde
+QuickStatements sie an eine Aussage hängen – dann von Hand anlegen.
+- ISIL an mehreren Items, mehrere ISIL mit verschiedenen Standorten, ISIL nicht (aktiv) im Register,
+  Eintrag ohne Standortadresse.
+- Derselbe Wert steht in Wikidata schon mit Rang „veraltet“ (`abgelehnt`).
+
+Passt der Name des Items kaum zum Registernamen (Ähnlichkeit < 0,5, wie `vorhanden_pruefen` im
+Registerabgleich), stehen die Vorschläge auskommentiert in `…_pruefen_…` (Beschreibung mit `##`).
+
+Ausgabe: `<datum>_<P>_ort_Q183_{neu,pruefen}_partNN.txt` je Property, Bericht `<datum>_ort_Q183.csv`
+(eine Zeile je Item), Zusammenfassung `<datum>_ort_Q183.md`.
+
+## Kontakt (P1329 Telefon, P968 E-Mail): Items mit deutscher ISIL
+
+```bash
+python -m glamsync kontakte --country Q183     # zunächst nur Deutschland
+```
+
+Quelle ist die **Standortangabe** des deutschen ISIL-Verzeichnisses (Feld 035B mit `$a = S`: `$d`/`$e`/`$f`
+Landes-, Ortsvorwahl und Rufnummer, `$k` E-Mail; Post-, Rechnungs- und weitere Angaben wie „Sekretariat“
+werden nicht verwendet), CC0. Von rund 17.100 Einträgen haben etwa 13.100 eine Telefonnummer, 6.600 eine
+E-Mail und 5.000 Öffnungszeiten (032P `$i`). Zugeordnet wird nur über die ISIL am Item; Fundstelle wie bei
+`locations` S248 Q28657655 + S791 (die ISIL) + S813. Portale wie archive.nrw.de sind keine Alternative
+(Bot-Schutz, Lizenz unklar); sie speisen sich zum Teil aus denselben Angaben.
+
+| Property | Schreibweise | Vergleich mit vorhandenen Werten |
+|---|---|---|
+| P1329 Telefon | `+49-2834-6598` (RFC 3966 wie die meisten vorhandenen Werte), Durchwahl `+49-30-20057-3247`, hinter einer Rufnummer mit mehr als 6 Ziffern ohne Bindestrich (`+49-30-31517370`, Format-Constraint); bei mehreren Nummern im Register („-141 und -145“, „(Fernleihe)“) die erste | gleiche Ziffern (Schreibweise egal) `vorhanden`, sonst `abweichend` |
+| P968 E-Mail | `mailto:adresse`, Domain klein | ohne Groß-/Kleinschreibung |
+
+Ergänzt wird nur, wenn die Property fehlt. Auskommentiert (`pruefen`, Beschreibung mit `##`): Name passt
+kaum (Ähnlichkeit < 0,5), Klasse teils nicht physisch, oder der Wert steht im Register auch bei anderen ISIL
+(Zentrale einer Universität, gemeinsame Fernleihstelle) bzw. eine E-Mail schon an einem anderen Item.
+Nur Bericht: eine Telefonnummer, die schon an einem anderen Item steht oder für mehrere Items vorgeschlagen
+würde (`geteilt`; P1329 hat eine Einzelwert-Beschränkung), verschiedene Werte bei mehreren ISIL
+(`mehrdeutig`), Wert mit Rang „veraltet“ (`abgelehnt`), unbrauchbare Registerwerte (`ungueltig`). Übersprungen
+werden Items mit ISIL an mehreren Items, nicht physische Items (wie bei `locations`) und Items mit P576.
+Der Abgleich mit ganz Wikidata erfasst nur die genaue Schreibweise des Vorschlags; unter den Items mit
+deutscher ISIL zählt jede Schreibweise.
+
+**Öffnungszeiten** stehen nur im Bericht (Spalte `oeffnungszeiten_register`): Im Register sind sie
+Freitext, in Wikidata bräuchte es je Wochentag eine P3025-Aussage mit P8626/P8627 – fehleranfällig und
+schnell veraltet.
+
+Ausgabe: `<datum>_<P>_kontakte_Q183_{neu,pruefen}_partNN.txt` je Property, Bericht `<datum>_kontakte_Q183.csv`
+(eine Zeile je Item), Zusammenfassung `<datum>_kontakte_Q183.md`.
+
 ## Websites (P856): Museen, Bibliotheken, Archive in DE, AT, CH
 
 ```bash
@@ -914,7 +1041,7 @@ Erkundung rund jede fünfte Quell-Adresse tot war (Unterseiten 34 %, reine Domai
 Hinweiszeile und Befehl in `…_pruefen_…`:
 
 ```
-# Q1792410 „Kunsthalle Krems“ ← GND 5072072-7 – Titel „Home | Kunstmeile Krems“ – umgezogen: http://www.kunstmeile-krems.at → https://www.kunstmeile.at/
+## Q1792410 „Kunsthalle Krems“ ← GND 5072072-7 – Titel „Home | Kunstmeile Krems“ – umgezogen: http://www.kunstmeile-krems.at → https://www.kunstmeile.at/
 #Q1792410	P856	"https://www.kunstmeile.at/"	P407	Q188	S248	Q36578	S813	+2026-11-28T00:00:00Z/11
 ```
 
@@ -953,6 +1080,47 @@ Sprache, Fundstellen, Nachweis, Seitentitel, Hinweis und Zustand jeder Quell-Adr
   Bezirksmuseen auf dieselbe Veranstaltungsseite.
 - Stichproben (20 neu DE, 12 neu AT, 12 neu CH) waren plausibel; Unterseiten von Gemeinde-Websites
   überwiegen bei Archiven.
+
+## Dubletten-Verdacht: Hinweise je Item-Paar
+
+```bash
+python -m glamsync dubletten --country Q183   # auch Q40, Q39
+```
+
+Führt die Hinweise auf doppelte oder verwechselte Items zusammen, je Item-Paar eine Zeile. Am besten
+direkt nach einem frischen `compare`-Lauf (`GLAMSYNC_WIKIDATA_CACHE_HOURS=0`), weil der neueste
+`<datum>_report_<Land>.csv` die erste Quelle ist.
+
+| Hinweisart | Woher |
+|---|---|
+| `bericht` | compare-Bericht: Schlüssel einer Quell-Einrichtung zeigen auf verschiedene Items („ISIL zeigt auf Q2“), Quellwert steht schon an einem anderen Item („Wert bereits an“), „Dubletten-Verdacht“ bei P7704 |
+| `wert` | live: dieselbe ISIL (Präfix des Landes), DDB-ID (nur DE) oder GND (der Items im Bestand, Rückwärtssuche über ganz Wikidata) an mehreren Items |
+
+Einschätzung je Paar (in dieser Reihenfolge, siehe `glamsync/duplicates.py`):
+
+| Einschätzung | Bedingung | Vorgehen |
+|---|---|---|
+| `verschieden` | P1889 verbindet die Items schon | nichts |
+| `verknuepft` | Beziehung zwischen den Items (P749, P355, P361, P527, P1365/P1366, P155/P156, P127, P137, P276, P466, P159 …) | nicht zusammenführen; Kennung ggf. verschieben |
+| `gebaeude` | eines ist Bauwerk, das andere Organisation | verknüpfen (P276/P466), P1889 |
+| `zwei_artikel` | beide haben einen Artikel in derselben Wikipedia | so nicht zusammenführbar |
+| `anderer_ort` | Koordinaten mehr als 5 km auseinander | prüfen (Zweigstelle?) |
+| `vorgaenger` | nur eines hat P576 | P1365/P1366 statt Zusammenführen |
+| `dublette` | ein Name gleich oder sehr ähnlich (≥ 0,9) | **MERGE-Prüfdatei** |
+| `teileinrichtung` | ein Name steckt im anderen | P749/P355 bzw. P361 |
+| `unklar` | sonst | Handprüfung |
+
+Ausgabe: `<datum>_dubletten_<Land>.csv` (je Paar Hinweise, Name, Abstand, P31, P131, Artikelzahl,
+gemeinsame Wikis, Beziehung) und `.md`, dazu `<datum>_MERGE_<Land>_pruefen_partNN.txt` nur mit den
+`dublette`-Paaren, auskommentiert und nach Zahl der Hinweisarten sortiert:
+
+```
+## Q1 „Stadtarchiv X“ ↔ Q2 „Stadtarchiv X“ – wert: P791 DE-… an beiden; Name gleich; Abstand 0.10 km; Artikel 1/0
+#MERGE|Q1|Q2
+```
+
+QuickStatements führt ins Item mit der niedrigeren Nummer zusammen. Jedes Paar einzeln prüfen und nur
+geprüfte Zeilen freigeben; verwandte Items verknüpfen statt zusammenführen und P1889 setzen.
 
 ## Erkundung der Quellen
 
@@ -1263,6 +1431,30 @@ Erkundungsskript wurde danach wieder entfernt, weil der Nutzen zu klein war.
   Qualifikatoren wird sie auf `organisation/<n>` korrigiert (Löschen + Neu, Fundstelle Europeana),
   sonst nur berichtet. Beim Vergleich zählen beide Schreibweisen weiterhin als gleich.
 
+## Einwohnerzahlen (P1082): Gemeinden in Deutschland und Österreich
+
+```bash
+python -m glamsync einwohner Q4122 Q483522
+python -m glamsync einwohner --file staedte.txt
+```
+
+| | Quelle | Stichtag | Schlüssel |
+|---|---|---|---|
+| DE | [Destatis Gemeindeverzeichnis](https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/_inhalt.html), Jahresauszüge | 31.12., seit 1990, Gebietsstand des Jahres | P439 |
+| AT | Statistik Austria, [data.statistik.gv.at](https://data.statistik.gv.at) (CC BY 4.0) | Jahresbeginn seit 2002; Volkszählungen 1869–2011 | P964 |
+
+- Die GENESIS-Datenbank von Destatis führt Tabelle 12411-0015 nur auf Kreisebene (Stand 30.11.2026),
+  deshalb dient das Gemeindeverzeichnis als Quelle. Es braucht kein Konto.
+- Vorgeschlagen werden nur Jahre ohne Aussage; auch ein anderer Stichtag im selben Jahr zählt als
+  vorhanden. Abweichungen stehen in `<datum>_P1082_einwohner_pruefen.csv`.
+- Entwürfe in `<datum>_P1082_einwohner_entwurf_partNN.txt`: Freigeben heißt, das `#` direkt vor der
+  QID zu löschen; Kommentare beginnen mit `# `.
+- Jede Aussage hat P854 und P813; P459 steht bei Fortschreibung (DE) und Volkszählung, P248 beim
+  Gemeindeverzeichnis, wenn es ein Item für die Ausgabe gibt.
+- `<datum>_P1082_einwohner.md` meldet je Stadt Jahre, Abweichungen und Sprünge. Österreich rechnet alle
+  Werte auf den heutigen Gebietsstand um.
+- Den Rang (bevorzugt) setzt QuickStatements V1 nicht; das bleibt Handarbeit.
+
 ## Projektstruktur
 
 ```
@@ -1279,6 +1471,10 @@ glamsync/
   persons.py                # Personenabgleich Europeana-Agents (ohne Netz, getestet)
   orgs.py                   # Organisationen europaweit: sameAs, Website-/Kennungs-Kandidaten (ohne Netz, getestet)
   websites.py               # P856 aus Quellen mit Kennung am Item, Namensnachweis (ohne Netz, getestet)
+  locations.py              # Ort aus dem ISIL-Verzeichnis (ohne Netz, getestet)
+  contacts.py               # Telefon/E-Mail aus dem ISIL-Verzeichnis (ohne Netz, getestet)
+  duplicates.py             # Dubletten-Verdacht je Item-Paar (ohne Netz, getestet)
+  population.py             # Einwohnerzahlen DE/AT: Quellen und Abgleich (Abgleich getestet)
   gnd.py                    # GND-Körperschaften: Name + Ort, Zeitraum, Umlenkungen, Mix'n'match,
                             # Bezeichnungen (ohne Netz, getestet)
   pipeline.py               # Ablauf fetch / compare / export-qs
@@ -1305,9 +1501,32 @@ Aussagen werden live über die Wikidata-API gelesen. Ergänzt wird nur, was fehl
 | Property | Regel | Ausgabe |
 |---|---|---|
 | P214 VIAF / P213 ISNI | Wert aus dem GND-Satz; steht er schon an einem anderen Item → nur Bericht | `<datum>_P214_gnd_<land>_neu_…`, `<datum>_P213_…` |
-| P571 Gründung | nur genaues Jahr (Genauigkeit Jahr) | `<datum>_P571_…` |
+| P571 Gründung | nur genaues Jahr (Genauigkeit Jahr); GND-Satz mit Vorgänger → nur Bericht (Beginn ist meist eine Umbenennung), außer der Vorgänger hat ein eigenes Item; Gebäudehinweise am Item → mit P518 = Museum/Bibliothek/Archiv | `<datum>_P571_gnd_<land>_neu_…` |
 | P131 Ort | genau ein GND-Ort mit QID; nennt der Name einen Ortsteil dieses Ortes, aber nicht den Ort selbst → nur Bericht | `<datum>_P131_…` |
 | P31 Art | erster GND-Oberbegriff mit freigegebener Klasse ersetzt Museum/Bibliothek/Archiv; die allgemeine Aussage wird nur ohne Fundstellen/Qualifikatoren entfernt; gemischte P31 (z. B. Gebäude + Museum) bleiben | `<datum>_P31_gnd_<land>_ersetzen_…` |
+
+**P571: Gründung oder Umbenennung, Organisation oder Gebäude.** Hinweis eines Wikidata-Nutzers vom
+29.11.2026 (z. B. Q1347881 ULB Tirol mit P571 2007, Q1571914 Rupertinum). Zwei Ursachen:
+- **Vorgänger:** Die GND legt bei Umbenennung oder Neuordnung einen neuen Satz an. Sein Beginn ist
+  dann nicht die Gründung (ULB Tirol 2007, Vorgänger UB Innsbruck; HStA Darmstadt 1945). Ein
+  Vorgänger mit eigenem Item zählt nur, wenn dessen Name zum GND-Vorgänger passt (Ähnlichkeit ≥ 0,8;
+  echte Vorgänger 0,83–1,00, falsche P227 wie GND 10192-8 „UB Innsbruck“ an Q114588747 „Bibliothek des
+  Ferdinandeums“ 0,42–0,55). Nachprüfung 29.11.: von den 332 am 24.11. eingespielten P571 werden 166
+  gelöscht (DE 121, AT 23, CH 22; davon 8 mit der Vorgänger-GND am selben Item, auch an Items mit
+  mehreren GND), die übrigen Nachfolger mit passendem Vorgänger-Item bleiben. P518 nachtragen: 105
+  (57 vom 24.11., 48 aus QuickStatements-Batch #296646 vom 22.11.).
+- **Gebäude und Organisation in einem Item:** Wikidata kennzeichnet das mit P518 an P571 (an Museen
+  98 × P518 = Museum Q33506, 38 × = Gebäude Q41176; Talk:Q33506 ohne Ergebnis). Gebäudehinweise sind
+  P84 Architekt, P1435 Denkmalstatus, P149 Baustil oder eine P31-Klasse unter Bauwerk (Q811979), die
+  nicht zugleich Museum/Bibliothek/Archiv ist („Kunstmuseum“ ist in Wikidata Unterklasse von
+  „Museumsgebäude“ und zählt deshalb nicht). Besser wären getrennte Items (P276/P159 ↔ P466), aber
+  nur von Hand.
+
+Jeder Lauf prüft auch die schon eingespielten eigenen P571 (Wert = GND-Jahr, einzige Fundstelle S248
+GND, ohne Qualifikator) nach denselben Regeln:
+`<datum>_P571_gnd_<land>_loeschen_partNN.txt` (Vorgänger, `-Q…|P571|…`) und
+`<datum>_P571_gnd_<land>_p518_neu_partNN.txt` (Gebäudehinweise, P518 nachtragen – immer zutreffend, weil das
+Jahr aus dem GND-Satz der Körperschaft stammt; bei gemischter P31 die GND-Art).
 
 Zuordnung Oberbegriff → Klasse: `data/gnd_oberbegriff_p31.csv` (Spalte `freigegeben` = `ja`).
 Neue Oberbegriffe werden bei jedem Lauf ergänzt (Suche über das deutsche Label, auch klein

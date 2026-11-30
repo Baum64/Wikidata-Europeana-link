@@ -39,6 +39,19 @@ class RegistryRecord:
     lat: float | None = None
     lon: float | None = None
     url: str = ""
+    # Standortadresse (ISIL DE: Feld 032P mit $2 = S), für den Ortsabgleich (glamsync/locations.py)
+    street: str = ""
+    postal_code: str = ""
+    site_city: str = ""
+    state: str = ""
+    ags: str = ""  # amtlicher Gemeindeschlüssel (8 Ziffern) → Wikidata P439
+    parent: str = ""  # ISIL der Haupteinrichtung (Feld 029R $e)
+    # Kontakt der Standortanschrift (ISIL DE: Feld 035B mit $a = S), für glamsync/contacts.py
+    phone_country: str = ""  # $d Landesvorwahl ohne + (49)
+    phone_area: str = ""  # $e Ortsvorwahl ohne 0
+    phone_local: str = ""  # $f Rufnummer, ggf. mit Durchwahl nach '-'
+    email: str = ""  # $k
+    opening_hours: str = ""  # 032P $i (Standort), Freitext
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -67,7 +80,10 @@ def _isil_record(m: dict) -> RegistryRecord | None:
     websites = [d["u"] for d in _subfields(data.get("009Q")) if d.get("u") and d.get("z", "A") == "A"]
     lat = lon = None
     country = ""
-    for d in _subfields(data.get("032P")):
+    addresses = _subfields(data.get("032P"))
+    # Standortadresse ($2 = S) zuerst; daneben gibt es Post- (P), Fernleih- (F) und weitere Anschriften
+    site = next((d for d in addresses if d.get("2") == "S"), None)
+    for d in ([site] if site else []) + addresses:
         country = country or d.get("d", "")
         if "k" in d and "l" in d:
             try:
@@ -75,10 +91,19 @@ def _isil_record(m: dict) -> RegistryRecord | None:
                 break
             except ValueError:
                 pass
+    site = site or {}
+    parent = next((d["e"] for d in _subfields(data.get("029R")) if d.get("e")), "")
+    # Kontakt: Standort (S); daneben Post- (P), Rechnungs- (R) und weitere Angaben (W, z. B. Sekretariat)
+    contact = next((d for d in _subfields(data.get("035B")) if d.get("a") == "S"), {})
     return RegistryRecord(
         source="isil", prop="P791", value=isil, name=m.get("name", "").strip(),
         alt_names=[n for n in names if n], city=m.get("location", ""), country=country,
         websites=websites, lat=lat, lon=lon, url=f"https://w3id.org/isil/{isil}",
+        street=site.get("a", "").strip(), postal_code=site.get("e", "").strip(), site_city=site.get("b", "").strip(),
+        state=site.get("f", "").strip(), ags=site.get("n", "").strip(), parent=normalize_isil(parent) or "",
+        phone_country=contact.get("d", "").strip(), phone_area=contact.get("e", "").strip(),
+        phone_local=contact.get("f", "").strip(), email=contact.get("k", "").strip(),
+        opening_hours=site.get("i", "").strip(),
     )
 
 

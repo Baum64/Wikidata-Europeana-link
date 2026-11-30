@@ -108,12 +108,17 @@ def name_set(names) -> set[str]:
     return {n for n in (norm_name(x) for x in names) if len(n) >= MIN_NAME_LEN}
 
 
-def name_check(org: Org, wd_names) -> tuple[bool, float]:
-    """(gleicher Name?, beste Ähnlichkeit) zwischen Europeana- und Wikidata-Namen."""
-    a, b = name_set(org.names), name_set(wd_names)
+def names_match(src_names, wd_names) -> tuple[bool, float]:
+    """(gleicher Name?, beste Ähnlichkeit) zwischen Quell- und Wikidata-Namen (Labels/Aliasse aller Sprachen)."""
+    a, b = name_set(src_names), name_set(wd_names)
     if a & b:
         return True, 1.0
     return False, max((name_similarity(x, y) for x in a for y in b), default=0.0)
+
+
+def name_check(org: Org, wd_names) -> tuple[bool, float]:
+    """(gleicher Name?, beste Ähnlichkeit) zwischen Europeana- und Wikidata-Namen."""
+    return names_match(org.names, wd_names)
 
 
 # --- Websites ---------------------------------------------------------------------------
@@ -334,7 +339,7 @@ def qs_groups(findings: list[Finding], date: str, orgs: dict[str, Org], labels: 
         line = qs_line(f, date)
         if f.status in commented:
             org = orgs.get(f.source_id)
-            info = (f"# {f.source_value} „{_flat(org.label if org else '')}“ ↔ {f.qid} "
+            info = (f"## {f.source_value} „{_flat(org.label if org else '')}“ ↔ {f.qid} "
                     f"„{_flat(labels.get(f.qid, ''))}“ – {_flat(f.note)}")
             groups.append([info, "#" + line])
         else:

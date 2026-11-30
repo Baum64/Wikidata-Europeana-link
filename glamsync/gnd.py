@@ -642,6 +642,72 @@ def qualifier_proposals(matches: list[GndMatch], statements: dict[tuple[str, str
     return out
 
 
+@dataclass
+class DissolvedProposal:
+    """P576 (Auflösungsdatum) am Item für eine laut GND aufgelöste Einrichtung."""
+
+    qid: str
+    gnd: str
+    end: int
+    sure: bool  # True → QuickStatement; False → auskommentierte Prüfzeile
+    note: str = ""
+
+
+def p576_proposals(matches: list[GndMatch], years: dict[str, tuple], item_values: dict[str, list[str]],
+                   current_year: int) -> list[DissolvedProposal]:
+    """P576 für Items mit Anmerkung historisch_in_wikidata (Option --propose-dates).
+
+    years: QID → (P571-Jahre, P576-Jahre, P571 vorhanden, P576 vorhanden) wie Wikidata.years.
+    - nur Status vorhanden (GND an genau einem Item), GND historisch (abgeschlossen, ohne Nachfolger);
+    - nur genaues Endjahr, ein Wert, Beginn nicht nach Ende, nicht in der Zukunft;
+    - nie, wenn das Item schon eine P576-Aussage hat (gleich welcher Rang/Wert);
+    - sicher nur, wenn P571 des Items das genaue GND-Beginnjahr enthält (gleiche Lebensdauer) und das
+      Item keine weitere P227 trägt, die laut GND nicht abgeschlossen ist. Sonst Prüfzeile: Oft endete nur
+      ein GND-Satz (Teil, Phase, Ost/West), die Einrichtung des Items besteht weiter.
+    """
+    closed = {m.body.gnd: m.body.closed for m in matches}
+    out = []
+    for m in matches:
+        b = m.body
+        if m.status != VORHANDEN or len(m.qids) != 1 or b.period_status != HISTORISCH or not b.end_year:
+            continue
+        q = m.qids[0]
+        p571, _p576, _has571, has576 = years.get(q, (set(), set(), False, False))
+        if has576 or " / " in b.period_raw or b.end_year > current_year or (
+                b.start_year and b.start_year > b.end_year):
+            continue
+        notes = []
+        if not b.start_year:
+            notes.append("GND-Beginn ungenau/fehlt")
+        elif not p571:
+            notes.append(f"Item ohne P571 (GND-Beginn {b.start_year})")
+        elif b.start_year not in p571:
+            notes.append(f"P571 {', '.join(map(str, sorted(p571)))} ≠ GND-Beginn {b.start_year}")
+        others = [v for v in item_values.get(q, []) if v != b.gnd and not closed.get(v, False)]
+        if others:
+            notes.append("weitere offene P227: " + ", ".join(others))
+        out.append(DissolvedProposal(q, b.gnd, b.end_year, not notes, "; ".join(notes)))
+    return out
+
+
+def p576_commands(proposals: list[DissolvedProposal], date: str, sure: bool,
+                  names: dict[str, str] | None = None) -> list[list[str]]:
+    """P576 mit Jahresgenauigkeit, Quelle GND (S248) + GND-ID (S227) + Abrufdatum.
+    Prüfzeilen: Beschreibung mit '## ', Befehl mit '#' (zum Freigeben '#' entfernen)."""
+    names = names or {}
+    out = []
+    for p in proposals:
+        if p.sure != sure:
+            continue
+        cmd = (f'{p.qid}\tP576\t+{p.end:04d}-00-00T00:00:00Z/9\tS248\t{GND_ITEM}\tS227\t"{p.gnd}"'
+               f'\tS813\t+{date}T00:00:00Z/11')
+        if sure:
+            out.append([cmd])
+        else:
+            out.append([f"## GND {p.gnd} „{names.get(p.gnd, '')}“ ↔ {p.qid}: aufgelöst {p.end} – {p.note}", "#" + cmd])
+    return out
+
+
 def qualifier_commands(proposals: list[QualifierProposal]) -> list[list[str]]:
     """Eine Zeile je Aussage: gleicher P227-Wert → QuickStatements ergänzt die vorhandene Aussage."""
     out = []

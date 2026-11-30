@@ -142,7 +142,7 @@ def test_pruefen_without_evidence_is_commented():
                  [ok(s.url, title="DMG Homepage")])
     assert p.status == W.PRUEFEN
     lines = W.commands(p, D)
-    assert lines[0].startswith("# Q1 „Orientalische Münzsammlung“ ← ISIL-Register DE-MUS-1 – Titel „DMG Homepage“")
+    assert lines[0].startswith("## Q1 „Orientalische Münzsammlung“ ← ISIL-Register DE-MUS-1 – Titel „DMG Homepage“")
     assert all(x.startswith("#") for x in lines) and lines[1].startswith('#Q1\tP856\t"http://www.dmg-web.de/?page=1"')
 
 

@@ -446,7 +446,7 @@ def commands(p: Proposal, date: str) -> list[str]:
     lines += [f'{p.qid}\tP856\t"{p.value}"{reference(s, date)}' for s in rest]
     if p.status == PRUEFEN:
         src = ", ".join(f"{SOURCE_NAMES.get(s.source, s.source)} {s.key}" for s in p.sources)
-        hint = f"# {p.qid} „{p.label}“ ← {src}" + (f" – Titel „{p.title[:80]}“" if p.title else "") + \
+        hint = f"## {p.qid} „{p.label}“ ← {src}" + (f" – Titel „{p.title[:80]}“" if p.title else "") + \
                (f" – {p.note}" if p.note else "")
         return [hint.replace("\n", " ")] + ["#" + x for x in lines]
     return lines

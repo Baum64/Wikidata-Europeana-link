@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import re
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
@@ -17,6 +18,7 @@ from .match import (
     classify_record,
     decide_qid,
     hold_duplicate_fixes,
+    hold_name_mismatches,
     name_candidates,
     p7704_duplicates,
     resolve_collisions,
@@ -24,11 +26,13 @@ from .match import (
 )
 from .models import FEHLT, FORMATFEHLER, IDENTISCH, KEIN_TREFFER, KONFLIKT, MEHRDEUTIG, Finding, SourceRecord, Statement, WikidataItem
 from .normalize import PROPERTIES, compare_key, normalize
+from .orgs import NAME_PRUEFEN  # neuer Wert, Name abweichend → auskommentiert zur Handprüfung
 from .sources import ddb, europeana
 from .sources.wikidata import TYPES, Wikidata
 
 log = logging.getLogger(__name__)
-STATUSES = [IDENTISCH, FEHLT, FORMATFEHLER, KONFLIKT, MEHRDEUTIG]
+STATUSES = [IDENTISCH, FEHLT, NAME_PRUEFEN, FORMATFEHLER, KONFLIKT, MEHRDEUTIG]
+NAME_CHECK_PROPS = ("P13081",)  # neue Werte nur bei gleichem Namen direkt, sonst <datum>_<P>_<land>_pruefen_…
 
 
 # --- Persistenz ----------------------------------------------------------------
@@ -88,7 +92,7 @@ def fetch_ddb(client: CachedClient, types: list[str] | None, limit: int | None) 
 
 
 def fetch_wikidata(client: CachedClient, country: str, types: list[str], subclasses: bool) -> dict[str, dict]:
-    wd = Wikidata(client)
+    wd = Wikidata(client, patient=True)  # lange Abfrageserie: bei Drosselung warten statt abbrechen
     result = {}
     for t in types:
         qids = wd.base_set(country, TYPES[t], subclasses)
@@ -102,7 +106,7 @@ def fetch_wikidata(client: CachedClient, country: str, types: list[str], subclas
 # --- compare ---------------------------------------------------------------------
 def compare(client: CachedClient, country: str, types: list[str], limit: int | None = None,
             subclasses: bool = True, sources: tuple[str, ...] = ("europeana", "ddb")) -> dict:
-    wd = Wikidata(client)
+    wd = Wikidata(client, patient=True)  # wie organisations/websites: bei 429 warten
     date = export.today()
     notes: list[str] = []
 
@@ -134,7 +138,7 @@ def compare(client: CachedClient, country: str, types: list[str], limit: int | N
 
     # 3. Rückwärtssuche der Identifikatoren in Wikidata
     raw_lookups: dict[str, dict[str, list[str]]] = {}
-    for prop in ("P791", "P227", "P214", "P213"):
+    for prop in ("P791", "P227", "P214", "P213", "P13081"):
         vals = {v for r in records for v in r.ids.get(prop, [])}
         if prop == "P791":  # Groß-/Kleinschreibung: beide Varianten suchen
             vals |= {v.upper() for v in vals}
@@ -176,6 +180,17 @@ def compare(client: CachedClient, country: str, types: list[str], limit: int | N
     hold_duplicate_fixes(findings + wd_findings)
     resolve_collisions(findings + wd_findings)
 
+    # 5b. Namensprüfung wie bei organisations: Eine DDB-ID über eine gemeinsame ISIL/GND kann zu
+    #     einer Haupt- oder Teileinrichtung gehören. Ohne gleichen Namen (Label/Alias, alle Sprachen)
+    #     nur auskommentiert zur Handprüfung.
+    checked = [f for f in findings if f.prop in NAME_CHECK_PROPS and f.action == "new" and f.status == FEHLT]
+    if checked:
+        raw_names = wd.all_names({f.qid for f in checked})
+        wd_names = {q: list(d["labels"].values()) + d["aliases"] for q, d in raw_names.items()}
+        src_names = {r.source_id: r.label for r in records}
+        n = hold_name_mismatches(checked, src_names, wd_names)
+        log.info("Namensprüfung %s: %d von %d neuen Werten zur Handprüfung", "/".join(NAME_CHECK_PROPS), n, len(checked))
+
     # 6. Ausgabe
     out = config.OUT_DIR
     match_rows = []
@@ -187,30 +202,31 @@ def compare(client: CachedClient, country: str, types: list[str], limit: int | N
             "match_via": m.via if m.qid else "", "match_status": m.status or "zugeordnet",
             "note": m.note, "findings": [f.to_dict() for f in m.findings],
         })
-    export.write_report(match_rows, wd_findings, export.out_path(date, "report", ".csv"))
+    # Land im Namen (seit 28.11.2026), damit Läufe für mehrere Länder am selben Tag nebeneinander bestehen
+    export.write_report(match_rows, wd_findings, export.out_path(date, f"report_{country}", ".csv"))
 
     unmatched = [m.record for m in matches if not m.qid]
     pool = {q: it for q, it in items.items()}
     cands = name_candidates(unmatched, pool)
-    export.write_candidates(cands, export.out_path(date, "kandidaten_namen", ".csv"))
+    export.write_candidates(cands, export.out_path(date, f"kandidaten_namen_{country}", ".csv"))
 
     results = {
         "date": date, "country": country, "types": types, "limit": limit, "subclasses": subclasses,
         "matches": match_rows, "wikidata_findings": [f.to_dict() for f in wd_findings],
     }
-    results_path = export.out_path(date, "results", ".json")
+    results_path = export.out_path(date, f"results_{country}", ".json")
     results_path.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
 
     summary = build_summary(results, base, notes)
     summary["candidates"] = len(cands)
-    export.write_summary(summary, export.out_path(date, "summary", ".md"))
+    export.write_summary(summary, export.out_path(date, f"summary_{country}", ".md"))
     return summary
 
 
 def build_summary(results: dict, base: dict[str, dict[str, WikidataItem]], notes: list[str]) -> dict:
     all_findings = [Finding(**f) for m in results["matches"] for f in m["findings"]]
     all_findings += [Finding(**f) for f in results["wikidata_findings"]]
-    new = {(f.qid, f.prop) for f in all_findings if f.action == "new"}
+    new = {(f.qid, f.prop) for f in all_findings if f.action == "new" and f.status != NAME_PRUEFEN}
 
     base_rows = {}
     for t, items in base.items():
@@ -220,7 +236,7 @@ def build_summary(results: dict, base: dict[str, dict[str, WikidataItem]], notes
         after = Counter()
         for q, it in items.items():
             for key, props in (("isil", ["P791"]), ("gnd", ["P227"]), ("either", ["P791", "P227"]),
-                               ("europeana", ["P7704"])):
+                               ("europeana", ["P7704"]), ("ddb", ["P13081"])):
                 b = any(has(it, p) for p in props)
                 before[key] += b
                 after[key] += b or any((q, p) in new for p in props)
@@ -233,9 +249,11 @@ def build_summary(results: dict, base: dict[str, dict[str, WikidataItem]], notes
         c[m["match_via"] if m["qid"] else m["match_status"]] += 1
 
     qs = []
+    regular = [f for f in all_findings if f.status != NAME_PRUEFEN]
+    held = [f for f in all_findings if f.status == NAME_PRUEFEN]
     for prop in PROPERTIES:
-        for action in ("new", "fix", "delete"):
-            groups = export.qs_commands(all_findings, prop, action, results["date"])
+        for action, groups in [(a, export.qs_commands(regular, prop, a, results["date"])) for a in ("new", "fix", "delete")] \
+                + [("pruefen (#)", export.qs_commented(held, prop, results["date"], {}))]:
             if groups:
                 qs.append({"prop": prop, "action": action, "commands": len(groups),
                            "files": len(export.split_parts(groups))})
@@ -249,24 +267,53 @@ def build_summary(results: dict, base: dict[str, dict[str, WikidataItem]], notes
 
 
 # --- export-qs -------------------------------------------------------------------
-def export_qs(prop: str, action: str, date: str | None = None) -> list[Path]:
+def export_qs(prop: str, action: str, date: str | None = None, country: str = "Q183") -> list[Path]:
+    """QS aus <datum>_results_<land>.json (sonst dem letzten Lauf für das Land) schreiben:
+    <datum>_<P>_<land>_{neu,korrektur,loeschen}_partNN.txt; neue Werte mit abweichendem Namen
+    (Status name_pruefen) auskommentiert in <datum>_<P>_<land>_pruefen_partNN.txt."""
+    requested = date
     date = date or export.today()
-    path = export.out_path(date, "results", ".json")
+    path = export.out_path(date, f"results_{country}", ".json")
     if not path.is_file():
-        candidates = sorted(config.OUT_DIR.glob("????-??-??_results.json"))
+        candidates = sorted(config.OUT_DIR.glob(f"????-??-??_results_{country}.json"))
+        if not candidates:  # ältere Läufe (bis 28.11.2026) ohne Land im Namen
+            candidates = [p for p in sorted(config.OUT_DIR.glob("????-??-??_results.json"))
+                          if (not requested or p.name.startswith(requested))
+                          and json.loads(p.read_text(encoding="utf-8")).get("country") == country][-1:]
         if not candidates:
-            raise SystemExit("Keine Ergebnisse gefunden – zuerst `compare` ausführen.")
+            raise SystemExit(f"Keine Ergebnisse für {country} gefunden – zuerst `compare --country {country}` ausführen.")
         path = candidates[-1]
     results = json.loads(path.read_text(encoding="utf-8"))
+    log.info("QuickStatements aus %s", path.name)
     findings = [Finding(**f) for m in results["matches"] for f in m["findings"]]
     findings += [Finding(**f) for f in results["wikidata_findings"]]
     props = PROPERTIES if prop == "all" else [prop]
     actions = ["new", "fix", "delete"] if action == "all" else [action]
+    info = {(m["qid"], f["source_id"]): f"{f['source_value']} „{_flat(m['label'])}“ ↔ {m['qid']} "
+                                        f"„{_flat(m['wikidata_label'])}“ – über {m['match_via']}; {_flat(f['note'])}"
+            for m in results["matches"] for f in m["findings"] if f["status"] == NAME_PRUEFEN}
+    regular = [f for f in findings if f.status != NAME_PRUEFEN]
+    tag, day = results["country"], results["date"]
     written = []
     for p in props:
         for a in actions:
-            written += export.write_qs(findings, p, a, results["date"])
+            written += export.write_qs(regular, p, a, day, tag=tag)
+            if a == "new":
+                # höchste Ähnlichkeit zuerst: oben stehen die fast gleichen Namen
+                held = sorted((f for f in findings if f.prop == p and f.status == NAME_PRUEFEN),
+                              key=lambda f: -_similarity(f.note))
+                written += export.write_qs_groups(export.qs_commented(held, p, day, info), p, tag, "pruefen", day)
     return written
+
+
+def _flat(s: str) -> str:
+    return " ".join((s or "").split())
+
+
+def _similarity(note: str) -> float:
+    """Ähnlichkeitswert aus dem Hinweis „kein Name gleich (Ähnlichkeit 0.59)“."""
+    m = re.search(r"Ähnlichkeit (\d+(?:\.\d+)?)", note or "")
+    return float(m.group(1)) if m else 0.0
 
 
 # --- Register ohne gemeinsamen Schlüssel (ISIL-Verzeichnis, Museen in Österreich) -----
@@ -674,6 +721,91 @@ def _org_classes(wd: Wikidata, classes: set[str]) -> dict[str, bool]:
     return known
 
 
+def population_compare(client: CachedClient, qids: list[str]) -> dict:
+    """P1082 für Gemeinden (DE: P439, AT: P964): QS-Entwürfe, Prüfbericht und Zusammenfassung."""
+    import csv
+
+    from . import population as P
+
+    wd = Wikidata(client)
+    date = export.today()
+    editions = {}
+    for r in wd.query('SELECT ?item ?l WHERE { ?item wdt:P123 wd:Q764739 ; rdfs:label ?l . '
+                      'FILTER(LANG(?l)="de" && REGEX(?l, "^Gemeindeverzeichnis [0-9]{4}$")) }'):
+        editions[int(r["l"][-4:])] = r["item"].rsplit("/", 1)[1]
+    log.info("Items für Gemeindeverzeichnis-Ausgaben: %d", len(editions))
+    germany = P.Germany(client.session, refresh=not client.use_cache, editions=editions)
+    austria = P.Austria(client.session, refresh=not client.use_cache)
+
+    entities: dict[str, dict] = {}
+    for i in range(0, len(qids), 50):
+        d = client.get_json(config.WIKIDATA_API, params={
+            "action": "wbgetentities", "ids": "|".join(qids[i:i + 50]), "props": "claims|labels", "format": "json"})
+        entities.update((d or {}).get("entities", {}))
+
+    groups, report, cities = [], [], []
+    for qid in qids:
+        e = entities.get(qid)
+        if e is None or "missing" in e:  # fehlend oder weitergeleitet
+            cities.append({"qid": qid, "name": "", "error": "Item nicht gefunden (gelöscht oder weitergeleitet?)"})
+            continue
+        labels = e.get("labels", {})
+        name = next((labels[x]["value"] for x in ("de", "mul", "en") if x in labels), qid)
+        claims = e.get("claims", {})
+        keys = {prop: sorted({c["mainsnak"]["datavalue"]["value"] for c in claims.get(prop, [])
+                              if c.get("rank") != "deprecated" and "datavalue" in c["mainsnak"]})
+                for prop in ("P439", "P964")}
+        if bool(keys["P439"]) == bool(keys["P964"]):
+            why = "P439 und P964 zugleich" if keys["P439"] else "weder P439 noch P964"
+            cities.append({"qid": qid, "name": name, "error": why})
+            continue
+        prop = "P439" if keys["P439"] else "P964"
+        source, notes = (germany if prop == "P439" else austria).series(keys[prop])
+        statements = P.parse_statements(claims.get("P1082", []))
+        res = P.compare(source, statements)
+        notes += P.jumps(source)
+        preferred = max((s.date for s in statements if s.rank == "preferred" and s.date), default=None)
+        if preferred and res.new and res.new[-1].date > preferred:
+            notes.append(f"neuer Wert {res.new[-1].date} ist jünger als der bevorzugte ({preferred}): "
+                         "Rang von Hand umstellen")
+        head = f"# {name} ({qid}), {prop} {', '.join(keys[prop])}"
+        for tag, items in (("", [v for v in res.new if v.precision == 11]),
+                           (": Volkszählungen auf heutigem Gebietsstand", [v for v in res.new if v.precision == 9])):
+            if items:
+                groups.append([head + tag, *(P.qs_line(qid, v, date) for v in items)])
+        for src, st, hint in res.review:
+            report.append({"qid": qid, "name": name,
+                           "wd_datum": st.date if st else "", "wd_wert": st.value if st else "",
+                           "quelle_datum": src.date if src else "", "quelle_wert": src.value if src else "",
+                           "differenz": st.value - src.value if hint.startswith("Abweichung") else "",
+                           "hinweis": hint, "quelle_url": src.url if src else ""})
+        cities.append({"qid": qid, "name": name, "key": f"{prop} {', '.join(keys[prop])}",
+                       "found": P.year_ranges(sorted({int(v.year) for v in source})), "n_found": len(source),
+                       "present": P.year_ranges(sorted({int(v.year) for v, _ in res.present})),
+                       "n_present": len(res.present), "n_new": len(res.new),
+                       "new": P.year_ranges(sorted({int(v.year) for v in res.new})),
+                       "deviations": [f"{v.date}: Wikidata {s.value}, Quelle {v.value} ({s.value - v.value:+d})"
+                                      for v, s, h in res.review if h.startswith("Abweichung")],
+                       "notes": notes})
+
+    config.OUT_DIR.mkdir(parents=True, exist_ok=True)
+    files = []
+    if groups:
+        intro = "# P1082 Einwohnerzahlen – Entwürfe. Freigeben: das # direkt vor der QID löschen."
+        groups[0] = [intro, *groups[0]]
+    files += export.write_qs_groups(groups, "P1082", "einwohner", "entwurf", date)
+    check = export.out_path(date, "einwohner_pruefen", ".csv", "P1082")
+    with check.open("w", newline="", encoding="utf-8") as fh:
+        cols = ["qid", "name", "wd_datum", "wd_wert", "quelle_datum", "quelle_wert", "differenz", "hinweis",
+                "quelle_url"]
+        w = csv.DictWriter(fh, cols)
+        w.writeheader()
+        w.writerows(report)
+    summary = export.out_path(date, "einwohner", ".md", "P1082")
+    export.write_population_summary(cities, summary, date)
+    return {"date": date, "cities": cities, "files": [p.name for p in [*files, check, summary]]}
+
+
 def organisations_compare(client: CachedClient, candidates: bool = True) -> dict:
     from collections import defaultdict
 
@@ -899,7 +1031,7 @@ def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | 
     if country not in gnd_src.COUNTRY_GROUPS:
         raise SystemExit(f"--country für die GND: {', '.join(gnd_src.COUNTRY_GROUPS)}")
     types = types or list(TYPES)
-    wd = Wikidata(client)
+    wd = Wikidata(client, patient=True)  # lange Abfrageserie: bei Drosselung warten statt abbrechen
     date = export.today()
 
     # 1. GND-Tabelle (aus dem Dump) und Umlenkungen laden, nach Land und Typ filtern
@@ -939,9 +1071,11 @@ def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | 
     annotations = {m.body.gnd: g.period_annotation(m.body, *wd_years.get(m.qids[0], (set(), set()))[:2])
                    for m in matches if m.status == g.VORHANDEN and m.qids}
     dates: list = []
+    dissolved: list = []
     if propose_dates:  # Zeitraum als Qualifikator P580/P582 an der P227-Aussage
         pairs = {(m.qids[0], m.body.gnd) for m in matches if m.status == g.VORHANDEN and len(m.qids) == 1}
         dates = g.qualifier_proposals(matches, wd.p227_qualifiers(pairs), int(date[:4]))
+        dissolved = g.p576_proposals(matches, wd_years, item_values, int(date[:4]))
 
     # 5. P227-Werte auf umgelenkte/gelöschte GND: Werte im Pool und alte IDs, deren Endziel hier liegt
     redirect_findings: list = []
@@ -967,6 +1101,9 @@ def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | 
     qs_files = export.write_qs_groups(g.p227_commands(matches, date), "P227", tag, "neu", date)
     qs_files += export.write_qs_groups(g.redirect_commands(redirect_findings, date), "P227", tag, "korrektur", date)
     qs_files += export.write_qs_groups(g.qualifier_commands(dates), "P227", tag, "zeitraum", date)
+    names = {m.body.gnd: m.body.name for m in matches}
+    qs_files += export.write_qs_groups(g.p576_commands(dissolved, date, True), "P576", tag, "neu", date)
+    qs_files += export.write_qs_groups(g.p576_commands(dissolved, date, False, names), "P576", tag, "pruefen", date)
     _save(f"gnd_results_{country}_{date}", [m.to_dict() for m in matches])
     mnm_files = export_mnm(country, date, include_historical)
     counts = Counter(m.status for m in matches)
@@ -986,7 +1123,8 @@ def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | 
             "vorgaenger": sum(m.body.period_status == "vorgaenger" for m in matches),
             "annotations": Counter(n for a in annotations.values() for n in a["anmerkung"].split(", ") if n),
             "dates": {"P580": sum(bool(d.start) for d in dates), "P582": sum(bool(d.end) for d in dates),
-                      "statements": len(dates)},
+                      "statements": len(dates), "P576": sum(d.sure for d in dissolved),
+                      "P576_pruefen": sum(not d.sure for d in dissolved)},
         },
         "redirects": {**rd_info, "findings": Counter((f.status, f.action) for f in redirect_findings)},
         "qs": [p.name for p in qs_files],
@@ -1151,7 +1289,7 @@ def gnd_enrich(client: CachedClient, country: str = "Q183") -> dict:
             d = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else fetch_wikidata(client, c, [t], True)[t]
             qids |= set(d)
     log.info("Pool %s: %d Items – lade Aussagen über die Wikidata-API", country, len(qids))
-    ents = wd.entity_claims(qids, E.PROPS)
+    ents = wd.entity_claims(qids, (*E.PROPS, *E.BUILDING_PROPS))
     pairs = []
     for q, e in ents.items():
         gnds = [s["value"] for s in e["claims"].get("P227", []) if s["rank"] != "deprecated" and s["value"] in by_gnd]
@@ -1190,28 +1328,98 @@ def gnd_enrich(client: CachedClient, country: str = "Q183") -> dict:
             r["alternativen"] = ", ".join(f"{c} ({w})" for c, w in hits[1:])
     E.write_class_map(map_path, rows)
 
-    # 5. Vorschläge
+    # 5. P571: Vorgänger mit eigenem Item? P31-Klassen, die Bauwerke sind (ohne Museum/Bibliothek/Archiv)
+    from .orgs import names_match
+
+    # alle GND der Items (auch Items mit mehreren GND, für die Nachprüfung eingespielter P571)
+    bodies_of = {q: [by_gnd[s["value"]] for s in e["claims"].get("P227", [])
+                     if s["rank"] != "deprecated" and s["value"] in by_gnd] for q, e in ents.items()}
+    preds = {g for bs in bodies_of.values() for b in bs if b.start_year for g in b.predecessors}
+    raw_pred = wd.lookup("P227", preds)
+    # Ein Vorgänger-Item zählt nur, wenn sein Name zum GND-Vorgänger passt (falsche P227 kommen vor:
+    # GND 10192-8 „Universitätsbibliothek Innsbruck“ an Q114588747 „Bibliothek des Ferdinandeums“)
+    pred_labels = wd.entity_claims({q for qs in raw_pred.values() for q in qs}, ("P227",))
+    pred_items: dict[str, list[str]] = {}
+    for g, qs in raw_pred.items():
+        pb = by_gnd.get(g)
+        ok = [q for q in qs if q in pred_labels and pb and names_match([pb.name, *pb.variants],
+                                                                         list(pred_labels[q]["labels"].values()))[1] >= E.PRED_NAME_MIN]
+        if ok:
+            pred_items[g] = ok
+    log.info("P571: Vorgänger-GND an Items %d, davon mit passendem Namen %d", len(raw_pred), len(pred_items))
+    classes = sorted({c for _, e, _ in pairs for c in E._values(e, "P31") if isinstance(c, str)})
+    building: set[str] = set()
+    glam = " ".join("wd:" + k for k in E.GENERIC)
+    for i in range(0, len(classes), 100):
+        values = " ".join("wd:" + c for c in classes[i:i + 100])
+        for r in wd.query(f"""SELECT DISTINCT ?c WHERE {{ VALUES ?c {{ {values} }} ?c wdt:P279* wd:{E.STRUCTURE} .
+  FILTER NOT EXISTS {{ VALUES ?g {{ {glam} }} ?c wdt:P279* ?g . }} }}"""):
+            building.add(r["c"].rsplit("/", 1)[-1])
+    log.info("P571: %d Bauwerk-Klassen", len(building))
+
+    # 6. Vorschläge
     props: list = []
     for q, e, b in pairs:
         props += E.id_proposals(q, e, b, owners)
-        props += [x for x in (E.inception_proposal(q, e, b), E.place_proposal(q, e, b, districts),
+        props += [x for x in (E.inception_proposal(q, e, b, pred_items, building), E.place_proposal(q, e, b, districts),
                               E.class_proposal(q, e, b, class_map, class_root)) if x]
 
-    # 6. Ausgabe
+    # 7. Nachprüfung eingespielter GND-P571 (einzige Fundstelle GND, ohne Qualifikator): volle Aussagen laden.
+    # Auch Items mit mehreren GND (dort steht oft die Vorgänger-GND am selben Item)
+    def matching(q: str, e: dict) -> list:
+        return [b for b in bodies_of.get(q, []) if b.start_year and any(
+            s["value"] == f"+{b.start_year:04d}-00-00T00:00:00Z" and s["refs"] == 1 and not s["quals"]
+            for s in e["claims"].get("P571", []))]
+
+    review = sorted((q for q, e in ents.items() if matching(q, e)), key=lambda x: int(x[1:]))
+    full: dict = {}
+    for i in range(0, len(review), 50):
+        d = client.get_json(config.WIKIDATA_API, params={"action": "wbgetentities", "ids": "|".join(review[i:i + 50]),
+                                                         "props": "claims", "format": "json"})
+        full.update((d or {}).get("entities", {}))
+    # Bauwerk-Klassen auch für Items außerhalb von `pairs`
+    extra = sorted({c for q in review for c in E._values(ents[q], "P31") if isinstance(c, str)} - set(classes))
+    for i in range(0, len(extra), 100):
+        values = " ".join("wd:" + c for c in extra[i:i + 100])
+        for r in wd.query(f"""SELECT DISTINCT ?c WHERE {{ VALUES ?c {{ {values} }} ?c wdt:P279* wd:{E.STRUCTURE} .
+  FILTER NOT EXISTS {{ VALUES ?g {{ {glam} }} ?c wdt:P279* ?g . }} }}"""):
+            building.add(r["c"].rsplit("/", 1)[-1])
+    for q in review:
+        for b in matching(q, ents[q]):
+            x = E.inception_review(q, ents[q], full.get(q, {}).get("claims", {}).get("P571", []), b, pred_items, building)
+            if x:
+                props.append(x)
+                break
+    log.info("P571-Nachprüfung: %d Kandidaten, löschen %d, P518 nachtragen %d", len(review),
+             sum(x.action == "loeschen" for x in props), sum(x.action == "qualifizieren" for x in props))
+
+    # 8. Ausgabe
     out = config.OUT_DIR
     tag = f"gnd_{country}"
     files = []
     for prop, label in (("P214", "neu"), ("P213", "neu"), ("P571", "neu"), ("P131", "neu"), ("P31", "ersetzen")):
         groups = [x.commands(date) for x in props if x.prop == prop and x.action == "neu"]
         files += export.write_qs_groups(groups, prop, tag, label, date)
+    lab = {q: (e["labels"].get("de") or e["labels"].get("mul") or next(iter(e["labels"].values()), "")) for q, e in ents.items()}
+    gnd_of = {q: ", ".join(b.gnd for b in bs) for q, bs in bodies_of.items()}
+
+    def hint(x) -> str:
+        return f"## {x.qid} „{_flat(lab.get(x.qid, ''))}“ (GND {gnd_of.get(x.qid, '')}) – {x.note}"
+
+    # eigene P571 aus einem Satz mit Vorgänger: löschen (Beschreibung mit ##, Befehl direkt)
+    files += export.write_qs_groups([[hint(x), *x.commands(date)] for x in props if x.action == "loeschen"],
+                                    "P571", tag, "loeschen", date)
+    # eigene P571 an Items mit Gebäudehinweisen: P518 nachtragen (immer zutreffend, das Jahr stammt aus dem
+    # GND-Satz der Körperschaft) → direkt
+    files += export.write_qs_groups([x.commands(date) for x in props if x.action == "qualifizieren"],
+                                    "P571", tag, "p518_neu", date)
     report = export.out_path(date, f"anreicherung_{tag}", ".csv")
     with report.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, delimiter=";")
-        w.writerow(["qid", "label", "gnd", "property", "wert", "entfernt", "aktion", "hinweis"])
-        lab = {q: (e["labels"].get("de") or e["labels"].get("mul") or next(iter(e["labels"].values()), "")) for q, e in ents.items()}
-        gnd_of = {q: b.gnd for q, _, b in pairs}
+        w.writerow(["qid", "label", "gnd", "property", "wert", "entfernt", "aktion", "qualifikatoren", "hinweis"])
         for x in props:
-            w.writerow([x.qid, lab.get(x.qid, ""), gnd_of.get(x.qid, ""), x.prop, x.value, x.remove, x.action, x.note])
+            w.writerow([x.qid, lab.get(x.qid, ""), gnd_of.get(x.qid, ""), x.prop, x.value, x.remove, x.action,
+                        x.qualifiers.strip().replace("\t", " "), x.note])
     counts = Counter((x.prop, x.action) for x in props)
     return {"date": date, "country": country, "items": len(pairs), "counts": counts,
             "files": [p.name for p in files], "report": report.name, "map": str(map_path),
@@ -1378,4 +1586,480 @@ def websites_compare(client: CachedClient, country: str = "Q183", types: list[st
         "collisions": collisions, "files": [p.name for p in files], "report": report.name,
     }
     export.write_website_summary(summary, export.out_path(date, f"webseiten_{country}", ".md", "P856"))
+    return summary
+
+
+# --- Ort: P625, P131, P6375, P281 aus dem ISIL-Verzeichnis (nur DE) ----------------------
+def _isil_items(wd: Wikidata, prefix: str = "DE-") -> tuple[dict[str, set[str]], dict[str, list[str]]]:
+    """(ISIL → QIDs, QID → ISIL) für alle Items mit ISIL dieses Präfixes (ohne deprecated)."""
+    from collections import defaultdict
+
+    holders: dict[str, set[str]] = defaultdict(set)
+    isils_of: dict[str, list[str]] = defaultdict(list)
+    for r in wd.all_statements("P791", prefix=prefix):
+        v = r["value"].upper()
+        holders[v].add(r["qid"])
+        if v not in isils_of[r["qid"]]:
+            isils_of[r["qid"]].append(v)
+    return holders, isils_of
+
+
+def _virtual_classes(wd: Wikidata, ents: dict[str, dict]) -> set[str]:
+    """Klassen (P31 der Items) ohne physischen Ort: Unterklassen von locations.VIRTUAL_ROOTS
+    (Datenbank, Normdatei, Portal …)."""
+    from .locations import VIRTUAL_ROOTS
+
+    classes = sorted({s["value"] for e in ents.values() for s in e["claims"].get("P31", []) if isinstance(s["value"], str)})
+    roots = " ".join("wd:" + k for k in VIRTUAL_ROOTS)
+    virtual: set[str] = set()
+    for i in range(0, len(classes), 100):
+        values = " ".join("wd:" + c for c in classes[i:i + 100])
+        for r in wd.query(f"SELECT DISTINCT ?c WHERE {{ VALUES ?c {{ {values} }} VALUES ?k {{ {roots} }} ?c wdt:P279* ?k . }}"):
+            virtual.add(r["c"].rsplit("/", 1)[-1])
+    log.info("Klassen: %d, davon nicht physisch %d", len(classes), len(virtual))
+    return virtual
+
+
+def locations_compare(client: CachedClient, country: str = "Q183") -> dict:
+    """Prüft und ergänzt Koordinaten, Gemeinde, Adresse und PLZ für Items mit deutscher ISIL
+    (siehe glamsync/locations.py). Schreibt nur Dateien."""
+    from collections import defaultdict
+
+    from . import locations as L
+    from .orgs import names_match
+    from .sources import registry as reg_src
+
+    if country != "Q183":
+        raise SystemExit("locations: zunächst nur Q183 (Koordinaten und AGS nur im deutschen ISIL-Verzeichnis).")
+    wd = Wikidata(client, patient=True)
+    date = export.today()
+
+    # 1. Register: Standorte je ISIL
+    sites = {r.value.upper(): L.site_from_record(r) for r in reg_src.fetch_isil(client, "DE")}
+    log.info("ISIL DE: %d Einträge, %d mit Koordinaten, %d mit AGS", len(sites),
+             sum(s.lat is not None for s in sites.values()), sum(bool(s.ags) for s in sites.values()))
+
+    # 2. Items mit deutscher ISIL, Aussagen live über die API
+    holders, isils_of = _isil_items(wd)
+    log.info("Wikidata: %d Items mit deutscher ISIL – lade Aussagen über die API", len(isils_of))
+    ents = wd.entity_claims(isils_of, (*L.PROPS, "P159", "P31"))
+    virtual = _virtual_classes(wd, ents)
+
+    # 3. Gemeinden: AGS (P439) → Item, Name je Bundesland
+    ags_map: dict[str, list[tuple[str, bool]]] = defaultdict(list)
+    name_index: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for r in wd.query("""
+SELECT ?item ?ags ?label (BOUND(?end) AS ?gone) WHERE {
+  ?item wdt:P439 ?ags .
+  OPTIONAL { ?item rdfs:label ?label . FILTER(LANG(?label) = "de") }
+  OPTIONAL { ?item wdt:P576 ?end }
+}"""):
+        q, ags, gone = r["item"].rsplit("/", 1)[-1], r["ags"].strip(), r.get("gone") == "true"
+        if (q, gone) not in ags_map[ags]:
+            ags_map[ags].append((q, gone))
+        if not gone and r.get("label") and re.fullmatch(r"\d{8}", ags):
+            name_index[(ags[:2], L.norm_place(r["label"]))].add(q)
+    log.info("Gemeinden mit AGS: %d", len(ags_map))
+
+    # 4. Standort je Item bestimmen
+    decided: dict[str, tuple[str, object, str]] = {}  # QID → (Item-Status, Site | None, Hinweis)
+    multi: dict[str, list] = {}  # QID → Standorte bei mehreren ISIL (P159 je Standort, nur pruefen)
+    for q, isils in isils_of.items():
+        if q not in ents:
+            continue
+        phys_status, phys_note = L.physical_check(ents[q]["claims"], virtual)
+        if phys_status:
+            decided[q] = (phys_status, None, phys_note)
+            continue
+        if seat := L.seat_with_location(ents[q]["claims"]):
+            decided[q] = (L.SITZ, None, seat)  # Ort steht schon am Sitz – nichts nachtragen
+            continue
+        shared = [i for i in isils if len(holders[i]) > 1]
+        known = [sites[i] for i in isils if i in sites]
+        if shared and len(shared) == len(isils):
+            decided[q] = (L.ISIL_MEHRDEUTIG, None, f"{', '.join(shared)} auch an "
+                          + ", ".join(sorted({x for i in shared for x in holders[i]} - {q})))
+            continue
+        if not known:
+            decided[q] = (L.NICHT_IM_REGISTER, None, ", ".join(isils))
+            continue
+        own = {s.isil.upper() for s in known}
+        # Teileinrichtungen, deren Haupteinrichtung ebenfalls am Item steht, zählen nicht
+        known = [s for s in known if not ((p := L.parent_of(s, sites)) and p.isil.upper() in own)] or known
+        if any(not L.same_site(known[0], s) for s in known[1:]):
+            decided[q] = (L.MEHRERE_ISIL, None, ", ".join(s.isil for s in known))
+            multi[q] = [s for i, s in enumerate(known) if not any(L.same_site(s, t) for t in known[:i])]
+            continue
+        site = known[0]
+        if L.is_sub_at_parent(site, sites):
+            decided[q] = (L.TEIL, site, f"Standort wie Haupteinrichtung {L.parent_of(site, sites).isil}")
+        elif not (site.address or site.lat is not None or site.postal_code):
+            decided[q] = (L.OHNE_ADRESSE, site, "")
+        else:
+            decided[q] = (L.BEARBEITET, site, "")
+
+    # 5. übergeordnete Einheiten (P131+) für den Gemeindevergleich
+    work = {q: d for q, d in decided.items() if d[0] == L.BEARBEITET}
+    munis = {q: L.municipality(d[1], ags_map, name_index) for q, d in work.items()}
+    multi_munis = {q: [(s, *L.municipality(s, ags_map, name_index)) for s in ss] for q, ss in multi.items()}
+    wd131 = {v for q in (*work, *multi) for p in ("P131", "P159") for s in ents[q]["claims"].get(p, [])
+             if s["rank"] != "deprecated" for v in [s["value"]] if isinstance(v, str)}
+    roots = sorted(wd131 | {m for m, _ in munis.values() if m} | {m for x in multi_munis.values() for _, m, _ in x if m})
+    ancestors: dict[str, set[str]] = defaultdict(set)
+    for i in range(0, len(roots), 200):
+        values = " ".join(f"wd:{x}" for x in roots[i:i + 200])
+        for r in wd.query(f"SELECT ?x ?a WHERE {{ VALUES ?x {{ {values} }} ?x wdt:P131+ ?a . }}"):
+            ancestors[r["x"].rsplit("/", 1)[-1]].add(r["a"].rsplit("/", 1)[-1])
+    # Koordinaten der Gemeinden und vorhandenen P131-Werte für die Ortsprobe
+    points: dict[str, tuple[float, float]] = {}
+    for i in range(0, len(roots), 300):
+        values = " ".join(f"wd:{x}" for x in roots[i:i + 300])
+        for r in wd.query(f"SELECT ?x ?c WHERE {{ VALUES ?x {{ {values} }} ?x wdt:P625 ?c . }}"):
+            m = re.match(r"Point\(([-\d.eE]+) ([-\d.eE]+)\)", r["c"])
+            if m:
+                points.setdefault(r["x"].rsplit("/", 1)[-1], (float(m.group(2)), float(m.group(1))))
+
+    # 6. DDB-Koordinaten als Gegenprobe (über die ISIL der DDB-Institution)
+    ddb_pt: dict[str, tuple[float, float]] = {}
+    tree = client.get_json(f"{config.DDB_API}/institutions") or []
+    coords: dict[str, tuple[float, float]] = {}
+    stack = list(tree)
+    while stack:
+        n = stack.pop()
+        if n.get("latitude") and n.get("longitude"):
+            coords[n["id"]] = (float(n["latitude"]), float(n["longitude"]))
+        stack += n.get("children") or []
+    for r in _load("ddb_archive-library-museum") or []:
+        for v in r["ids"].get("P791", []):
+            if r["source_id"] in coords:
+                ddb_pt.setdefault(v.upper(), coords[r["source_id"]])
+
+    # 7. Klassifikation
+    proposals: list = []
+    rows: list[dict] = []
+    info: dict[str, str] = {}
+    for q in sorted(decided, key=lambda x: int(x[1:])):
+        status, site, note = decided[q]
+        labels = ents[q]["labels"]
+        label = labels.get("de") or labels.get("en") or next(iter(labels.values()), "")
+        row = {"qid": q, "label": label, "isil": site.isil if site else ", ".join(isils_of[q]),
+               "register_name": site.name if site else "", "status": status, "hinweis": note}
+        if status == L.BEARBEITET:
+            same, ratio = names_match([site.name, *site.alt_names], list(labels.values()))
+            held = not same and ratio < L.NAME_MIN
+            if held:
+                row["hinweis"] = f"Name passt kaum (Ähnlichkeit {ratio:.2f}) – Vorschläge nur auskommentiert"
+            if part_virtual := L.physical_check(ents[q]["claims"], virtual)[1]:
+                held = True
+                row["hinweis"] = "; ".join(x for x in (row["hinweis"], part_virtual) if x)
+            muni, muni_note = munis[q]
+            ps = L.classify(q, ents[q]["claims"], site, muni, muni_note, ancestors, held, points)
+            seat = L.seat_fill(q, ents[q]["claims"], site, muni, muni_note, ancestors, held, points)
+            if seat:
+                odd = [p.prop for p in ps if p.status in (L.ABWEICHEND, L.WEIT)]
+                if seat.status == L.NEU and odd:  # Hauptaussage widerspricht dem Register
+                    seat.status = L.PRUEFEN
+                    seat.note = "; ".join(x for x in (seat.note, f"Wikidata weicht ab: {', '.join(odd)}") if x)
+                if seat.status in (L.NEU, L.PRUEFEN):  # Ort an den Sitz statt in die Hauptaussagen
+                    for p in ps:
+                        if p.status in (L.NEU, L.PRUEFEN):
+                            p.status, p.note = L.AM_SITZ, "als Qualifikator an P159"
+                ps.append(seat)
+            proposals += ps
+            info[q] = f"{site.isil} „{_flat(site.name)}“ ↔ {q} „{_flat(label)}“"
+            for p in ps:
+                row.update({f"{p.prop}_status": p.status, f"{p.prop}_register": p.register,
+                            f"{p.prop}_wikidata": p.wikidata, f"{p.prop}_hinweis": p.note})
+                if p.prop == "P625":
+                    row["P625_abstand_km"] = "" if p.km is None else f"{p.km:.3f}"
+                    if site.isil.upper() in ddb_pt and p.wikidata:
+                        pts = [tuple(map(float, x.split(","))) for x in p.wikidata.split("; ")]
+                        d = ddb_pt[site.isil.upper()]
+                        row["P625_ddb_zu_wikidata_km"] = f"{min(L.distance_km(d, x) for x in pts):.3f}"
+                        if site.lat is not None:
+                            row["P625_ddb_zu_register_km"] = f"{L.distance_km(d, (site.lat, site.lon)):.3f}"
+        elif q in multi:
+            ps = L.seat_new(q, ents[q]["claims"], multi_munis[q], points)
+            proposals += ps
+            info[q] = f"{', '.join(x.isil for x in multi[q])} ↔ {q} „{_flat(label)}“"
+            row.update({"P159_status": ", ".join(sorted({p.status for p in ps})),
+                        "P159_register": " | ".join(f"{p.isil}: {p.register}" for p in ps if p.register),
+                        "P159_wikidata": ps[0].wikidata if ps else "",
+                        "P159_hinweis": " | ".join(f"{p.isil}: {p.note}" for p in ps if p.note)})
+        rows.append(row)
+
+    # 8. Ausgabe
+    tag = f"ort_{country}"
+    files = []
+    hint = {r["qid"]: "" if r["status"] == L.MEHRERE_ISIL else r["hinweis"] for r in rows}  # ISIL schon in info
+    for prop in (*L.PROPS, "P159"):
+        new = [[L.qs_line(p, date)] for p in proposals if p.prop == prop and p.status == L.NEU]
+        held = [[f"## {info[p.qid]} – " + "; ".join(x for x in (hint[p.qid], p.note) if x),
+                 "#" + L.qs_line(p, date)] for p in proposals if p.prop == prop and p.status == L.PRUEFEN]
+        files += export.write_qs_groups(new, prop, tag, "neu", date)
+        files += export.write_qs_groups(held, prop, tag, "pruefen", date)
+    # Eigene, schon eingespielte Ortsaussagen an nicht physischen Items wieder löschen
+    gone = sorted((q for q, d in decided.items() if d[0] == L.NICHT_PHYSISCH), key=lambda x: int(x[1:]))
+    full: dict = {}
+    for i in range(0, len(gone), 50):
+        d = client.get_json(config.WIKIDATA_API, params={"action": "wbgetentities", "ids": "|".join(gone[i:i + 50]),
+                                                         "props": "claims", "format": "json"})
+        full.update((d or {}).get("entities", {}))
+    removals: dict[str, list] = {}
+    for q in gone:
+        for prop, value, isil in L.own_statements(full.get(q, {})):
+            removals.setdefault(prop, []).append(
+                [f"## {q} „{_flat(ents[q]['labels'].get('de', ''))}“ – {decided[q][2]}; Fundstelle ISIL {isil}",
+                 f"-{q}|{prop}|{value}"])
+    for prop, lines in removals.items():
+        files += export.write_qs_groups(lines, prop, tag, "loeschen", date)
+    report = export.out_path(date, tag, ".csv")
+    export.write_location_report(rows, report)
+    summary = {
+        "date": date, "country": country, "register": len(sites), "items": len(isils_of),
+        "item_status": dict(Counter(d[0] for d in decided.values())),
+        "props": {prop: dict(Counter(p.status for p in proposals if p.prop == prop)) for prop in (*L.PROPS, "P159")},
+        "p131_via": dict(Counter(m[1] if m[0] else "ungeklärt" for m in munis.values())),
+        "removals": {p: len(v) for p, v in removals.items()},
+        "files": [f.name for f in files], "report": report.name,
+    }
+    export.write_location_summary(summary, export.out_path(date, tag, ".md"))
+    return summary
+
+
+# --- Kontakt: P1329, P968 aus dem ISIL-Verzeichnis (nur DE) ------------------------------
+def contacts_compare(client: CachedClient, country: str = "Q183") -> dict:
+    """Prüft und ergänzt Telefon und E-Mail für Items mit deutscher ISIL (siehe glamsync/contacts.py).
+    Schreibt nur Dateien."""
+    from collections import defaultdict
+
+    from . import contacts as K
+    from . import locations as L
+    from .orgs import names_match
+    from .sources import registry as reg_src
+
+    if country != "Q183":
+        raise SystemExit("kontakte: zunächst nur Q183 (deutsches ISIL-Verzeichnis).")
+    wd = Wikidata(client, patient=True)
+    date = export.today()
+
+    # 1. Register: Kontakt je ISIL; welche ISIL denselben Wert haben
+    contacts = {r.value.upper(): K.contact_from_record(r) for r in reg_src.fetch_isil(client, "DE")}
+    register_holders: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for c in contacts.values():
+        for prop in K.PROPS:
+            v = K.register_value(prop, c)[0]
+            if v:
+                register_holders[(prop, K.KEYS[prop](v))].add(c.isil)
+    log.info("ISIL DE: %d Einträge, Telefon %d, E-Mail %d, Öffnungszeiten %d", len(contacts),
+             sum(bool(c.phone_local) for c in contacts.values()), sum(bool(c.email) for c in contacts.values()),
+             sum(bool(c.opening_hours) for c in contacts.values()))
+
+    # 2. Items mit deutscher ISIL, Aussagen live über die API
+    holders, isils_of = _isil_items(wd)
+    log.info("Wikidata: %d Items mit deutscher ISIL – lade Aussagen über die API", len(isils_of))
+    ents = wd.entity_claims(isils_of, (*K.PROPS, "P31", "P576"))
+    virtual = _virtual_classes(wd, ents)
+
+    # 3. Klassifikation
+    proposals: list = []
+    rows: list[dict] = []
+    info: dict[str, str] = {}
+    item_status: Counter = Counter()
+    for q in sorted(isils_of, key=lambda x: int(x[1:])):
+        if q not in ents:
+            continue
+        claims, labels = ents[q]["claims"], ents[q]["labels"]
+        label = labels.get("de") or labels.get("mul") or labels.get("en") or next(iter(labels.values()), "")
+        isils = isils_of[q]
+        known = [contacts[i] for i in isils if i in contacts and len(holders[i]) == 1]
+        own = {c.isil.upper() for c in known}
+        known = [c for c in known if c.parent.upper() not in own] or known
+        row = {"qid": q, "label": label, "isil": ", ".join(isils),
+               "register_name": " | ".join(c.name for c in known), "hinweis": "",
+               "oeffnungszeiten_register": " | ".join(c.opening_hours for c in known if c.opening_hours)}
+        phys_status, phys_note = L.physical_check(claims, virtual)
+        if [i for i in isils if len(holders[i]) > 1] and not known:
+            status = K.ISIL_MEHRDEUTIG
+            row["hinweis"] = "auch an " + ", ".join(sorted({x for i in isils for x in holders[i]} - {q}))
+        elif not known:
+            status = K.NICHT_IM_REGISTER
+        elif phys_status:
+            status, row["hinweis"] = K.NICHT_PHYSISCH, phys_note
+        elif [s for s in claims.get("P576", []) if s.get("rank") != "deprecated"]:
+            status = K.AUFGELOEST
+        else:
+            status = K.BEARBEITET
+            same, ratio = names_match([n for c in known for n in (c.name, *c.alt_names)], list(labels.values()))
+            held = [] if same or ratio >= K.NAME_MIN else [f"Name passt kaum (Ähnlichkeit {ratio:.2f})"]
+            if phys_note:
+                held.append(phys_note)
+            row["hinweis"] = "; ".join(held)
+            for prop in K.PROPS:
+                p = K.classify(q, claims, known, prop, "; ".join(held))
+                proposals.append(p)
+            info[q] = f"{', '.join(c.isil for c in known)} „{_flat(' | '.join(c.name for c in known))}“ ↔ {q} „{_flat(label)}“"
+        item_status[status] += 1
+        row["status"] = status
+        rows.append(row)
+
+    # 4. Neue Werte an anderen Items: ISIL-Items (alle Schreibweisen) und ganz Wikidata (genaue Form)
+    owners: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for q, e in ents.items():
+        for prop in K.PROPS:
+            for v in K._values(e["claims"], prop):
+                owners[(prop, K.KEYS[prop](v))].add(q)
+    new_values = sorted({(p.prop, p.value) for p in proposals if p.status in (K.NEU, K.PRUEFEN)})
+    for prop in K.PROPS:
+        vals = [v for pr, v in new_values if pr == prop]
+        for i in range(0, len(vals), 200):
+            values = " ".join(export._qs_string(v) for v in vals[i:i + 200])
+            for r in wd.query(f"SELECT ?item ?v WHERE {{ VALUES ?v {{ {values} }} ?item wdt:{prop} ?v . }}"):
+                owners[(prop, K.KEYS[prop](r["v"]))].add(r["item"].rsplit("/", 1)[-1])
+    shared = K.resolve_shared(proposals, owners, register_holders, isils_of)
+
+    by_item = {(p.qid, p.prop): p for p in proposals}
+    for row in rows:
+        for prop in K.PROPS:
+            p = by_item.get((row["qid"], prop))
+            if p:
+                row.update({f"{prop}_status": p.status, f"{prop}_register": p.register,
+                            f"{prop}_vorschlag": p.value, f"{prop}_wikidata": p.wikidata, f"{prop}_hinweis": p.note})
+
+    # 5. Ausgabe
+    tag = f"kontakte_{country}"
+    files = []
+    for prop in K.PROPS:
+        new = [[K.qs_line(p, date)] for p in proposals if p.prop == prop and p.status == K.NEU]
+        held = [[f"## {info[p.qid]} – {p.note}", "#" + K.qs_line(p, date)]
+                for p in proposals if p.prop == prop and p.status == K.PRUEFEN]
+        files += export.write_qs_groups(new, prop, tag, "neu", date)
+        files += export.write_qs_groups(held, prop, tag, "pruefen", date)
+    report = export.out_path(date, tag, ".csv")
+    export.write_contact_report(rows, report)
+    summary = {
+        "date": date, "country": country, "register": len(contacts), "items": len(isils_of),
+        "register_counts": {"P1329": sum(bool(c.phone_local) for c in contacts.values()),
+                            "P968": sum(bool(c.email) for c in contacts.values()),
+                            "oeffnungszeiten": sum(bool(c.opening_hours) for c in contacts.values())},
+        "item_status": {s: item_status[s] for s in K.ITEM_STATUSES if item_status[s]},
+        "props": {prop: dict(Counter(p.status for p in proposals if p.prop == prop)) for prop in K.PROPS},
+        "shared": shared, "hours_items": sum(bool(r["oeffnungszeiten_register"]) for r in rows
+                                             if r["status"] == K.BEARBEITET),
+        "files": [f.name for f in files], "report": report.name,
+    }
+    export.write_contact_summary(summary, export.out_path(date, tag, ".md"))
+    return summary
+
+
+DUPLICATE_PREFIX = {"Q183": "DE-", "Q40": "AT-", "Q39": "CH-"}
+
+
+def duplicates_compare(client: CachedClient, country: str = "Q183") -> dict:
+    """Dubletten-Verdacht je Item-Paar aus dem neuesten compare-Bericht und aus Werten (ISIL, DDB-ID,
+    GND), die live an mehreren Items stehen – eingeschätzt (siehe glamsync/duplicates.py). Schreibt nur
+    Dateien: Bericht und auskommentierte MERGE-Prüfdatei."""
+    from . import duplicates as D
+
+    wd = Wikidata(client, patient=True)
+    date = export.today()
+    prefix = DUPLICATE_PREFIX[country]
+
+    # 1. Hinweise aus dem compare-Bericht
+    reports = sorted(config.OUT_DIR.glob(f"????-??-??_report_{country}.csv"))
+    rows = []
+    if reports:
+        with reports[-1].open(encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh, delimiter=";"))
+        log.info("compare-Bericht: %s (%d Zeilen)", reports[-1].name, len(rows))
+    else:
+        log.warning("kein compare-Bericht für %s – nur Werte-Hinweise", country)
+    hints: dict = {k: list(v) for k, v in D.report_hints(rows).items()}
+
+    # 2. Werte an mehreren Items (live): ISIL des Landes, DDB-ID, GND der Items im Bestand
+    statements: dict[str, list[tuple[str, str]]] = {
+        "P791": [(r["qid"], r["value"]) for r in wd.all_statements("P791", prefix=prefix)]}
+    if country == "Q183":
+        statements["P13081"] = [(r["qid"], r["value"]) for r in wd.all_statements("P13081")]
+    pool = {q for q, _ in statements["P791"]} | {r["qid"] for r in rows if r.get("qid")}
+    gnd = {v for e in wd.entity_claims(pool, ["P227"]).values() for v in
+           (s["value"] for s in e["claims"]["P227"] if s["rank"] != "deprecated") if isinstance(v, str)}
+    statements["P227"] = [(q, v) for v, qs in wd.lookup("P227", gnd).items() for q in qs]
+    for k, v in D.value_hints(statements).items():
+        hints.setdefault(k, []).extend(v)
+    log.info("Paare mit Hinweisen: %d", len(hints))
+
+    # 3. Items laden (Aussagen, Namen, Sitelinks); Weiterleitungen = schon zusammengeführt
+    qids = sorted({q for p in hints for q in p}, key=lambda x: int(x[1:]))
+    ents: dict[str, dict] = {}
+    redirected: set[str] = set()
+    for i in range(0, len(qids), 50):
+        d = client.get_json(config.WIKIDATA_API, params={
+            "action": "wbgetentities", "ids": "|".join(qids[i:i + 50]),
+            "props": "claims|labels|aliases|sitelinks", "format": "json"}) or {}
+        for k, e in d.get("entities", {}).items():
+            if "missing" in e:
+                continue
+            if "redirects" in e:
+                redirected.add(e["redirects"]["from"])
+            else:
+                ents[k] = e
+    classes = {v for e in ents.values() for v in D.values(e, "P31") if isinstance(v, str)}
+    buildings = set().union(*(wd.subclasses_of(classes, r) for r in D.BUILDING_ROOTS))
+    orgs = wd.subclasses_of(classes, D.ORG_ROOT)
+
+    # 4. Einschätzen
+    out_rows, merges = [], []
+    skipped = Counter()
+    for (qa, qb), hs in hints.items():
+        if qa in redirected or qb in redirected:
+            skipped["weiterleitung"] += 1
+            continue
+        if qa not in ents or qb not in ents:
+            skipped["fehlt"] += 1
+            continue
+        a, b = ents[qa], ents[qb]
+        res = D.assess(qa, a, qb, b, buildings, orgs)
+        hs = list(dict.fromkeys(hs))
+        kinds = sorted({h.split(":")[0] for h in hs})
+        out_rows.append({
+            "qid_a": qa, "label_a": D.label(a), "qid_b": qb, "label_b": D.label(b),
+            "einschaetzung": res.status, "hinweisarten": "+".join(kinds), "hinweise": " | ".join(hs),
+            "name_gleich": "ja" if res.same_name else "", "aehnlichkeit": f"{res.similarity:.2f}",
+            "abstand_km": "" if res.km is None else f"{res.km:.3f}",
+            "p31_a": ", ".join(map(str, D.values(a, "P31"))), "p31_b": ", ".join(map(str, D.values(b, "P31"))),
+            "p131_a": ", ".join(map(str, D.values(a, "P131"))), "p131_b": ", ".join(map(str, D.values(b, "P131"))),
+            "artikel_a": len(D.wikis(a)), "artikel_b": len(D.wikis(b)),
+            "gemeinsame_wikis": ", ".join(res.common_wikis), "beziehung": res.relation, "hinweis": res.note,
+        })
+        if res.status == D.DUBLETTE:
+            merges.append((len(kinds), res.similarity, D.merge_lines(qa, a, qb, b, hs, res)))
+    order = {s: i for i, s in enumerate(D.STATUSES)}
+    out_rows.sort(key=lambda r: (order[r["einschaetzung"]], -len(r["hinweisarten"].split("+")), int(r["qid_a"][1:])))
+    merges.sort(key=lambda m: (-m[0], -m[1]))
+
+    files = export.write_qs_groups([m[2] for m in merges], "MERGE", country, "pruefen", date)
+    report = export.out_path(date, f"dubletten_{country}", ".csv")
+    with report.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(out_rows[0]) if out_rows else ["qid_a"], delimiter=";")
+        w.writeheader()
+        w.writerows(out_rows)
+    summary = {
+        "date": date, "country": country, "report_source": reports[-1].name if reports else "",
+        "pairs": len(hints), "status": dict(Counter(r["einschaetzung"] for r in out_rows)),
+        "kinds": dict(Counter(r["hinweisarten"] for r in out_rows)), "skipped": dict(skipped),
+        "files": [f.name for f in files], "report": report.name,
+    }
+    L = [f"# Dubletten-Verdacht: {country} ({date})", "",
+         f"Hinweise aus `{summary['report_source'] or '–'}` (compare) und aus Werten an mehreren Items "
+         f"(P791 {prefix}…, P227{', P13081' if country == 'Q183' else ''}, live). Paare: {len(hints)}"
+         + (f", übersprungen: {', '.join(f'{k} {v}' for k, v in skipped.items())}" if skipped else "") + ".", "",
+         "| Einschätzung | Paare |", "|---|---:|"]
+    L += [f"| {s} | {summary['status'].get(s, 0)} |" for s in D.STATUSES]
+    L += ["", "| Hinweisarten | Paare |", "|---|---:|"]
+    L += [f"| {k} | {v} |" for k, v in sorted(summary["kinds"].items(), key=lambda x: -x[1])]
+    L += ["", "Nur `dublette` steht in der MERGE-Prüfdatei (auskommentiert). Vor dem Einspielen jedes Paar "
+          "prüfen; verwandte Items nicht zusammenführen, sondern verknüpfen (P749/P355, P361, P1365/P1366) "
+          "und P1889 setzen.", "", "## Dateien", ""] + [f"- `{f}`" for f in summary["files"]] + [f"- `{report.name}` (Bericht)"]
+    export.out_path(date, f"dubletten_{country}", ".md").write_text("\n".join(L) + "\n", encoding="utf-8")
     return summary

@@ -18,7 +18,8 @@ log = logging.getLogger(__name__)
 BLOCK_SIZE = 500  # Zeilen je QS-Datei
 QS_EXT = ".txt"
 ACTION_LABELS = {"new": "neu", "fix": "korrektur", "delete": "loeschen"}
-PROP_NAMES = {"P7704": "Europeana entity", "P791": "ISIL", "P227": "GND", "P214": "VIAF", "P213": "ISNI"}
+PROP_NAMES = {"P7704": "Europeana entity", "P791": "ISIL", "P227": "GND", "P214": "VIAF", "P213": "ISNI",
+              "P13081": "DDB institution ID"}
 
 
 def today() -> str:
@@ -81,6 +82,17 @@ def qs_commands(findings: list[Finding], prop: str, action: str, date: str) -> l
             if f.source_value not in f.wikidata_values:
                 lines.append(add)
             groups.append(lines)
+    return groups
+
+
+def qs_commented(findings: list[Finding], prop: str, date: str, info: dict[tuple[str, str], str]) -> list[list[str]]:
+    """Neue Werte zur Handprüfung (wie organisations): je Befund eine Kommentarzeile
+    (`info[(qid, source_id)]`) und darunter der Befehl mit '#'. QuickStatements kennt '#' im
+    V1-Format nicht als Kommentar – geprüfte Zeilen entkommentieren, den Rest mit grep -v '^#' entfernen."""
+    groups = []
+    for f in findings:
+        for g in qs_commands([f], prop, "new", date):
+            groups.append([f"## {info.get((f.qid, f.source_id), '')}".rstrip()] + ["#" + line for line in g])
     return groups
 
 
@@ -162,16 +174,17 @@ def write_summary(summary: dict, path: Path) -> None:
     L.append("")
     if summary.get("base"):
         L += [f"## Wikidata-Grundmenge ({'P31/P279*' if summary.get('subclasses') else 'direkte P31'}) – vorher → nachher-Potenzial", "",
-              "| Typ | gesamt | ISIL | GND | GND oder ISIL | Europeana |", "|---|---|---|---|---|---|"]
+              "| Typ | gesamt | ISIL | GND | GND oder ISIL | Europeana | DDB |", "|---|---|---|---|---|---|---|"]
         for t, row in summary["base"].items():
             cells = [f"{row['before'][k]} → {row['after'][k]}" if row['after'][k] != row['before'][k]
-                     else str(row['before'][k]) for k in ("isil", "gnd", "either", "europeana")]
+                     else str(row['before'][k]) for k in ("isil", "gnd", "either", "europeana", "ddb")]
             L.append(f"| {t} | {row['total']} | " + " | ".join(cells) + " |")
         L += ["", "„Nachher“ zählt nur Werte aus `fehlt_in_wikidata`-QuickStatements.", ""]
-    L += ["## Zuordnung der Quell-Einrichtungen", "", "| Quelle | Einrichtungen | sameAs | ISIL | GND | mehrdeutig | kein Treffer |",
-          "|---|---|---|---|---|---|---|"]
+    L += ["## Zuordnung der Quell-Einrichtungen", "",
+          "| Quelle | Einrichtungen | sameAs | DDB-ID | ISIL | GND | mehrdeutig | kein Treffer |",
+          "|---|---|---|---|---|---|---|---|"]
     for src, c in summary["matching"].items():
-        L.append(f"| {src} | {c['total']} | {c.get('sameAs', 0)} | {c.get('ISIL', 0)} | {c.get('GND', 0)} | "
+        L.append(f"| {src} | {c['total']} | {c.get('sameAs', 0)} | {c.get('DDB-ID', 0)} | {c.get('ISIL', 0)} | {c.get('GND', 0)} | "
                  f"{c.get('mehrdeutig', 0)} | {c.get('kein_treffer', 0)} |")
     L += ["", "## Klassifikation je Property", "",
           "| Property | Quelle | " + " | ".join(summary["statuses"]) + " |",
@@ -501,8 +514,9 @@ def write_gnd_summary(s: dict, path: Path) -> None:
     L += [f"| `{st}` | {s['counts'].get(st, 0)} | {GND_STATUS_MEANING[st]} |" for st in s["statuses"]]
     L += ["", f"GND bereits in Wikidata (aktuell oder alt): {s['in_wikidata']} · "
           f"P227-Formatfehler im Pool (nur Bericht): {s['format']}", "",
-          "Für fehlende P227 gibt es **keine QuickStatements**: Die Wikidata-Links der GND sind Rückverweise "
-          "auf vorhandene P227, und die GND enthält keine ISIL. Starke Kandidaten nur nach Handprüfung übernehmen.", ""]
+          "QuickStatements für fehlende P227 gibt es nur bei `kandidat_sicher`: Die Wikidata-Links der GND sind "
+          "Rückverweise auf vorhandene P227, und die GND enthält keine ISIL. Starke und schwache Kandidaten nur "
+          "nach Handprüfung übernehmen.", ""]
     per = s.get("period")
     if per:
         L += ["## Zeitraum", "",
@@ -517,7 +531,11 @@ def write_gnd_summary(s: dict, path: Path) -> None:
         if s.get("propose_dates"):
             L += ["", f"Zeitraum als Qualifikator an P227 (--propose-dates, nur genaues Jahr, nur wenn der "
                   f"Qualifikator fehlt): {per['dates'].get('statements', 0)} Aussagen, "
-                  f"P580 {per['dates'].get('P580', 0)}, P582 {per['dates'].get('P582', 0)}"]
+                  f"P580 {per['dates'].get('P580', 0)}, P582 {per['dates'].get('P582', 0)}",
+                  f"P576 am Item bei `historisch_in_wikidata` (nur genaues Endjahr, nur ohne P576, Quelle S248 "
+                  f"Q36578 + S227 + S813): {per['dates'].get('P576', 0)} QuickStatements, "
+                  f"{per['dates'].get('P576_pruefen', 0)} zur Prüfung (P571 fehlt oder ≠ GND-Beginn, GND-Beginn "
+                  f"ungenau, weitere offene P227 – oft endete nur ein GND-Satz, die Einrichtung besteht weiter)"]
         L += [""]
     rd = s.get("redirects") or {}
     L += ["## Umlenkungen und Löschungen", ""]
@@ -701,4 +719,103 @@ def write_website_summary(s: dict, path: Path) -> None:
     L += ["", f"Bericht: `{s['report']}`.", "",
           "Mit `#` beginnende Zeilen (`…_pruefen_…`) sind auskommentiert: geprüfte Befehlszeilen entkommentieren,",
           "dann alle übrigen `#`-Zeilen entfernen (`grep -v '^#'`) und erst danach einspielen."]
+    path.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+# --- Ort (P625, P131, P6375, P281) ------------------------------------------------------
+LOCATION_COLS = ["qid", "label", "isil", "register_name", "status", "hinweis"] + [
+    f"{p}_{k}" for p in ("P625", "P131", "P6375", "P281", "P159") for k in ("status", "register", "wikidata", "hinweis")
+] + ["P625_abstand_km", "P625_ddb_zu_wikidata_km", "P625_ddb_zu_register_km"]
+
+
+def write_location_report(rows: list[dict], path: Path) -> None:
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=LOCATION_COLS, delimiter=";", extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def write_location_summary(s: dict, path: Path) -> None:
+    from .locations import (ABGELEHNT, ABWEICHEND, AM_SITZ, GROEBER, KEINE_QUELLE, NEU, PRUEFEN, UNGEKLAERT,
+                            VORHANDEN, WEIT)
+
+    cols = [NEU, PRUEFEN, VORHANDEN, AM_SITZ, ABWEICHEND, WEIT, GROEBER, ABGELEHNT, UNGEKLAERT, KEINE_QUELLE]
+    L = [f"# Ort (P625, P131, P6375, P281, Sitz P159): {s['country']} ({s['date']})", "",
+         f"Quelle: ISIL-Verzeichnis, Standortadresse ({s['register']} Einträge). "
+         f"Wikidata-Items mit deutscher ISIL: {s['items']}.", "", "## Items", "", "| Status | Anzahl |", "|---|---:|"]
+    L += [f"| {k} | {v} |" for k, v in sorted(s["item_status"].items(), key=lambda x: -x[1])]
+    L += ["", "## Properties (Items mit Status „bearbeitet“; P159 auch „mehrere_isil“)", "",
+          "| Property | " + " | ".join(cols) + " |", "|---|" + "---:|" * len(cols)]
+    for prop, c in s["props"].items():
+        L.append(f"| {prop} | " + " | ".join(str(c.get(k, 0)) for k in cols) + " |")
+    L += ["", "## P131: Gemeinde bestimmt über", "", "| Weg | Anzahl |", "|---|---:|"]
+    L += [f"| {k} | {v} |" for k, v in sorted(s["p131_via"].items(), key=lambda x: -x[1])]
+    L += ["", "## Dateien", ""] + [f"- `{f}`" for f in s["files"]] + [f"- `{s['report']}` (Bericht)"]
+    path.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+# --- Kontakt (P1329, P968) --------------------------------------------------------------
+CONTACT_COLS = ["qid", "label", "isil", "register_name", "status", "hinweis"] + [
+    f"{p}_{k}" for p in ("P1329", "P968") for k in ("status", "register", "vorschlag", "wikidata", "hinweis")
+] + ["oeffnungszeiten_register"]
+CONTACT_STATUS_MEANING = {
+    "neu": "fehlt in Wikidata → QuickStatements",
+    "pruefen": "fehlt, aber Name passt kaum oder Wert auch bei anderen ISIL/Items → auskommentiert",
+    "vorhanden": "derselbe Wert steht schon da (Telefon: gleiche Ziffern)",
+    "abweichend": "anderer Wert in Wikidata → nur Bericht",
+    "geteilt": "Telefon steht an einem anderen Item oder für mehrere Items vorgeschlagen (Einzelwert-Beschränkung) → nur Bericht",
+    "mehrdeutig": "die ISIL des Items haben verschiedene Werte → nur Bericht",
+    "abgelehnt": "Wert steht mit Rang „veraltet“ am Item → nur Bericht",
+    "ungueltig": "Registerwert nicht verwertbar → nur Bericht",
+    "keine_quelle": "kein Wert im Register",
+}
+
+
+def write_contact_report(rows: list[dict], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=CONTACT_COLS, delimiter=";", extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def write_contact_summary(s: dict, path: Path) -> None:
+    cols = list(CONTACT_STATUS_MEANING)
+    rc = s["register_counts"]
+    L = [f"# Kontakt (P1329 Telefon, P968 E-Mail): {s['country']} ({s['date']})", "",
+         f"Quelle: ISIL-Verzeichnis, Standortangabe (Feld 035B $a = S), {s['register']} Einträge, davon mit "
+         f"Telefon {rc['P1329']}, E-Mail {rc['P968']}, Öffnungszeiten {rc['oeffnungszeiten']}. "
+         f"Wikidata-Items mit deutscher ISIL: {s['items']}.", "", "## Items", "", "| Status | Anzahl |", "|---|---:|"]
+    L += [f"| {k} | {v} |" for k, v in s["item_status"].items()]
+    L += ["", "## Properties (Items mit Status „bearbeitet“)", "",
+          "| Property | " + " | ".join(cols) + " |", "|---|" + "---:|" * len(cols)]
+    for prop, c in s["props"].items():
+        L.append(f"| {prop} | " + " | ".join(str(c.get(k, 0)) for k in cols) + " |")
+    L += ["", "| Status | Bedeutung |", "|---|---|"] + [f"| {k} | {v} |" for k, v in CONTACT_STATUS_MEANING.items()]
+    L += ["", f"Neue Werte, die auch anderswo stehen (→ pruefen bzw. geteilt): {s['shared']}.",
+          f"Öffnungszeiten im Register (nur Bericht, Spalte `oeffnungszeiten_register`): {s['hours_items']} Items.",
+          "", "## Dateien", ""] + [f"- `{f}`" for f in s["files"]] + [f"- `{s['report']}` (Bericht)"]
+    L += ["", "Mit `#` beginnende Zeilen (`…_pruefen_…`) sind auskommentiert: geprüfte Befehlszeilen entkommentieren,",
+          "dann alle übrigen `#`-Zeilen entfernen (`grep -v '^#'`) und erst danach einspielen."]
+    path.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+def write_population_summary(cities: list[dict], path: Path, date: str) -> None:
+    L = [f"# Einwohnerzahlen (P1082), Lauf {date}", "",
+         "Quellen: Destatis Gemeindeverzeichnis (31.12.) bzw. Statistik Austria (CC BY 4.0; Jahresbeginn "
+         "und Volkszählungen). Alle Vorschläge sind Entwürfe."]
+    for c in cities:
+        L += ["", f"## {c['name'] or c['qid']} ({c['qid']})", ""]
+        if "error" in c:
+            L.append(f"- nicht bearbeitet: {c['error']}")
+            continue
+        L += [f"- Schlüssel: {c['key']}",
+              f"- gefunden: {c['n_found']} Werte ({c['found'] or '–'})",
+              f"- schon vorhanden: {c['n_present']} ({c['present'] or '–'})",
+              f"- neue Vorschläge: {c['n_new']} ({c['new'] or '–'})",
+              f"- Abweichungen: {len(c['deviations']) or 'keine'}"]
+        L += [f"  - {d}" for d in c["deviations"]]
+        if c["notes"]:
+            L.append("- Hinweise:")
+            L += [f"  - {n}" for n in c["notes"]]
     path.write_text("\n".join(L) + "\n", encoding="utf-8")

@@ -103,8 +103,8 @@ def test_normalize_p7704(raw, expected):
         ("organization/1234", "amerikanische"),  # löst auf, verletzt aber den Format-Constraint
         ("Organization/1234", "unbekanntes Format"),
         ("http://data.europeana.eu/organization/1", "URL"),
-        ("item/2048128/618580", "P727"),
-        ("90402/SK_A_3262", "P727"),
+        ("item/2048128/618580", "Objekt-ID"),
+        ("90402/SK_A_3262", "Objekt-ID"),
         ("1234", "ohne Präfix"),
         ("organisation/1482250000004502115", "veraltet"),
     ],
@@ -197,3 +197,28 @@ def test_p7704_old_base_form_stays_valid():
     for v in ("agent/base/61829", "agent/61829", "place/base/1358", "place/1358"):
         c = check("P7704", v)
         assert c.format_ok and c.normalized == v.replace("base/", "")
+
+
+# --- P13081 DDB institution ID ----------------------------------------------
+DDB_ID = "2232YVSIZTZYDAZIBI25LW3TZUY6DZVH"
+
+
+@pytest.mark.parametrize("raw,expected", [
+    (DDB_ID, DDB_ID),
+    (f" {DDB_ID.lower()} ", DDB_ID),
+    (f"https://www.deutsche-digitale-bibliothek.de/organization/{DDB_ID}?lang=en", DDB_ID),
+    (f"http://deutsche-digitale-bibliothek.de/organization/{DDB_ID}/", DDB_ID),
+    (f"https://www.deutsche-digitale-bibliothek.de/item/{DDB_ID}", None),  # Objekt, keine Institution
+    (DDB_ID[:-1], None),
+    (DDB_ID + "A", None),
+    ("", None),
+])
+def test_normalize_ddb_institution(raw, expected):
+    from glamsync.normalize import normalize_ddb_institution
+    assert normalize_ddb_institution(raw) == expected
+
+
+def test_ddb_institution_check():
+    assert check("P13081", DDB_ID).format_ok
+    c = check("P13081", f"https://www.deutsche-digitale-bibliothek.de/organization/{DDB_ID}")
+    assert not c.format_ok and c.normalized == DDB_ID

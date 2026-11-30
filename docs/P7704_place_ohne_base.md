@@ -30,7 +30,7 @@ Checked 2026-11-20:
 * Qualifier P1793, currently <code>(place|agent|concept|item|organisation)/base/[1-9][0-9]*</code>
 ** transition period (both forms valid): <code>((place|agent|concept|timespan)\/(base\/)?|organisation\/)[1-9]\d*</code>
 ** after the conversion: <code>(place|agent|concept|timespan|organisation)\/[1-9]\d*</code>
-* <code>item</code> is dropped: Europeana item IDs belong to [[Property:P727|Europeana ID (P727)]].
+* <code>item</code> is dropped: Europeana item (record) IDs have the form <code>&lt;dataset&gt;/&lt;local ID&gt;</code> and never match <code>item/[1-9][0-9]*</code>. The former property Europeana ID (P727) for them was deleted on 2020-03-29 as not a persistent identifier.
 * Constraint status (P2316 mandatory constraint) stays.
 
 '''3. URL match pattern (P8966)'''

@@ -162,7 +162,7 @@ def test_qs_groups_commented():
     groups = qs_groups([sure, check], D, {"5": o, "6": org("6", names=("Brukenthal - History Museum",))},
                        {"Q2": "Altes Rathaus"}, {NAME_PRUEFEN})
     assert groups[0] == [f'Q1|P7704|"organisation/5"{REF}']
-    assert groups[1][0].startswith("# organisation/6 „Brukenthal - History Museum“ ↔ Q2 „Altes Rathaus“ – ")
+    assert groups[1][0].startswith("## organisation/6 „Brukenthal - History Museum“ ↔ Q2 „Altes Rathaus“ – ")
     assert groups[1][1] == f'#Q2|P7704|"organisation/6"{REF}'
 
 

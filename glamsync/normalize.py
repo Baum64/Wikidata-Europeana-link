@@ -166,7 +166,7 @@ def normalize_p7704(value: str | None) -> str | None:
     'http://data.europeana.eu/organization/123'     → 'organisation/123'
     'http://data.europeana.eu/agent/base/1' bzw. 'agent/1' → 'agent/1' (siehe WITH_BASE)
     'place/base/1' bzw. 'place/1'                   → 'place/1'
-    Objekt-IDs ('item/…', '90402/…' = P727), reine Zahlen u. Ä. → None
+    Objekt-IDs ('item/…', '90402/…'; dafür gibt es keine Property mehr), reine Zahlen u. Ä. → None
     """
     if not value:
         return None
@@ -204,7 +204,8 @@ def p7704_problem(value: str) -> str | None:
     if v.startswith("collections/"):
         return "Portal-Pfad statt ID"
     if re.match(r"^(?:[a-z]{2}/)?item/", v) or re.match(r"^\d+/", v):
-        return "Objekt-ID (gehört zu P727 Europeana ID)"
+        # P727 „Europeana ID“ für Objekte wurde am 29.03.2020 gelöscht („Not a persistent identifier“)
+        return "Europeana-Objekt-ID (dafür gibt es keine Property, P727 wurde 2020 gelöscht)"
     if re.fullmatch(r"\d+", v):
         return "Wert ohne Präfix"
     return "unbekanntes Format"
@@ -222,6 +223,23 @@ def normalize_mure(value: str | None) -> str | None:
 
 
 # ---------------------------------------------------------------------------
+# P13081 DDB institution ID: 32 Zeichen A–Z/0–9 (Format-Constraint ^[A-Z0-9]{32}$, einwertig,
+# eindeutig; Formatter https://www.deutsche-digitale-bibliothek.de/organization/$1; geprüft 28.11.2026).
+# DDB-Objekt-IDs haben dieselbe Form – deshalb werden nur /organization/-URLs aufgelöst.
+# ---------------------------------------------------------------------------
+_DDB_ID_RE = re.compile(r"[A-Z0-9]{32}")
+
+
+def normalize_ddb_institution(value: str | None) -> str | None:
+    """'https://www.deutsche-digitale-bibliothek.de/organization/2232YV…?lang=en' → '2232YV…'."""
+    if not value:
+        return None
+    v = re.sub(r"^https?://(?:www\.)?deutsche-digitale-bibliothek\.de/organization/", "", value.strip(), flags=re.I)
+    v = v.split("?")[0].split("#")[0].strip("/").upper()
+    return v if _DDB_ID_RE.fullmatch(v) else None
+
+
+# ---------------------------------------------------------------------------
 # Generische Schnittstelle
 # ---------------------------------------------------------------------------
 NORMALIZERS = {
@@ -230,6 +248,7 @@ NORMALIZERS = {
     "P227": normalize_gnd,
     "P214": normalize_viaf,
     "P213": normalize_isni,
+    "P13081": normalize_ddb_institution,
 }
 
 PROPERTIES = list(NORMALIZERS)  # Properties des Europeana/DDB-Abgleichs

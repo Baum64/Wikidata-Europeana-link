@@ -1,9 +1,10 @@
-"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry,export-mnm,labels,enrich,websites,cities,persons,organisations} …"""
+"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry,export-mnm,labels,enrich,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations} …"""
 
 from __future__ import annotations
 
 import argparse
 import logging
+import re
 import sys
 
 from . import pipeline
@@ -40,6 +41,7 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--action", default="all", choices=["new", "fix", "delete", "all"],
                    help="new = ergänzen, fix = Formatkorrektur, delete = ungültige Werte löschen")
     e.add_argument("--date", help="Datum des Abgleichs (Standard: heute bzw. letzter)")
+    e.add_argument("--country", default="Q183", help="Land des Abgleichs (Standard: Q183)")
 
     r = sub.add_parser("registry", help="Abgleich mit Registern ohne Wikidata-Link (Name + Website)")
     r.add_argument("--source", required=True, choices=["isil", "mure", "gnd"],
@@ -74,6 +76,19 @@ def main(argv: list[str] | None = None) -> None:
     en.add_argument("--source", required=True, choices=["gnd"])
     en.add_argument("--country", default="Q183", help="Q183 (DE inkl. DDR), Q40 (AT), Q39 (CH)")
 
+    lo = sub.add_parser("locations", help="Ort (P625, P131, P6375, P281) für Items mit deutscher ISIL aus dem "
+                                          "ISIL-Verzeichnis prüfen und ergänzen")
+    lo.add_argument("--country", default="Q183", choices=["Q183"], help="zunächst nur Q183")
+
+    ko = sub.add_parser("kontakte", help="Telefon (P1329) und E-Mail (P968) für Items mit deutscher ISIL aus dem "
+                                         "ISIL-Verzeichnis prüfen und ergänzen (Öffnungszeiten nur im Bericht)")
+    ko.add_argument("--country", default="Q183", choices=["Q183"], help="zunächst nur Q183")
+
+    du = sub.add_parser("dubletten", help="Dubletten-Verdacht: Hinweise aus compare-Bericht und mehrfach "
+                                          "vergebenen Werten (ISIL, DDB-ID, GND) je Item-Paar zusammenführen")
+    du.add_argument("--country", default="Q183", choices=list(pipeline.DUPLICATE_PREFIX),
+                    help="Q183 (DE), Q40 (AT), Q39 (CH)")
+
     ws = sub.add_parser("websites", help="P856 (Website) aus ISIL-Register, GND, Museen in Österreich, Europeana "
                                          "und DDB für Items ohne Website – mit Linkprüfung")
     ws.add_argument("--country", default="Q183", choices=list(pipeline.WEBSITE_COUNTRIES),
@@ -93,6 +108,11 @@ def main(argv: list[str] | None = None) -> None:
     pe = sub.add_parser("persons", help="Personen: Europeana-Agents ↔ Wikidata (P7704 agent/…, P227)")
     pe.add_argument("--gnd", action="store_true",
                     help="auch P227 vorschlagen: Items ohne GND suchen und über lobid prüfen (langsam, selten ergiebig)")
+
+    ew = sub.add_parser("einwohner", help="Einwohnerzahlen (P1082) für Gemeinden in DE und AT aus amtlichen "
+                                          "Quellen – nur QS-Entwürfe")
+    ew.add_argument("qids", nargs="*", help="QIDs, z. B. Q4122 Q483522")
+    ew.add_argument("--file", help="Datei mit QIDs (beliebig getrennt, Zeilen mit '#' werden übergangen)")
 
     og = sub.add_parser("organisations", help="Organisationen europaweit: Europeana ↔ Wikidata (P7704 organisation/…)")
     og.add_argument("--no-candidates", action="store_true",
@@ -121,7 +141,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "compare":
         s = pipeline.compare(client, args.country, pipeline.parse_types(args.types), args.limit,
                              args.subclasses, tuple(x.strip() for x in args.sources.split(",")))
-        print(f"Fertig. Siehe out/{s['date']}_summary.md und out/{s['date']}_report.csv")
+        print(f"Fertig. Siehe out/{s['date']}_summary_{args.country}.md und out/{s['date']}_report_{args.country}.csv")
     elif args.cmd == "registry" and args.source == "gnd":
         types = pipeline.parse_types(args.types) if args.types else None
         s = pipeline.gnd_compare(client, args.country, types, args.subclasses, args.limit, args.rebuild,
@@ -159,6 +179,26 @@ def main(argv: list[str] | None = None) -> None:
         types = pipeline.parse_types(args.types) if args.types else None
         s = pipeline.registry_compare(client, args.source, args.country, types, args.subclasses)
         print(f"Fertig. Siehe out/{s['date']}_{s['prop']}_register_{s['source']}_{s['country']}.md")
+    elif args.cmd == "locations":
+        s = pipeline.locations_compare(client, args.country)
+        print(f"{s['items']} Items mit deutscher ISIL: " + ", ".join(f"{k} {v}" for k, v in s["item_status"].items()))
+        for prop, c in s["props"].items():
+            print(f"  {prop}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items(), key=lambda x: -x[1])))
+        print(f"Fertig. Siehe out/{s['date']}_ort_{s['country']}.md")
+    elif args.cmd == "kontakte":
+        s = pipeline.contacts_compare(client, args.country)
+        print(f"{s['items']} Items mit deutscher ISIL: " + ", ".join(f"{k} {v}" for k, v in s["item_status"].items()))
+        for prop, c in s["props"].items():
+            print(f"  {prop}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items(), key=lambda x: -x[1])))
+        print(f"Fertig. Siehe out/{s['date']}_kontakte_{s['country']}.md")
+        for name in s["files"]:
+            print("out/" + name)
+    elif args.cmd == "dubletten":
+        s = pipeline.duplicates_compare(client, args.country)
+        print(f"{s['pairs']} Paare: " + ", ".join(f"{k} {v}" for k, v in sorted(s["status"].items(), key=lambda x: -x[1])))
+        print(f"Fertig. Siehe out/{s['date']}_dubletten_{s['country']}.md")
+        for name in s["files"]:
+            print("out/" + name)
     elif args.cmd == "websites":
         s = pipeline.websites_compare(client, args.country, pipeline.parse_types(args.types), args.limit)
         print(f"{s['items']} Items ohne P856 mit Quell-Adresse ({s['urls']} Adressen geprüft): "
@@ -177,13 +217,30 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Fertig. Siehe out/{s['date']}_personen.md")
         for name in s["files"]:
             print("out/" + name)
+    elif args.cmd == "einwohner":
+        text = " ".join(args.qids)
+        if args.file:
+            with open(args.file, encoding="utf-8") as fh:
+                text += " " + " ".join(line for line in fh if not line.lstrip().startswith("#"))
+        qids = list(dict.fromkeys(re.findall(r"\bQ[1-9]\d*\b", text)))
+        if not qids:
+            ap.error("keine QID angegeben")
+        s = pipeline.population_compare(client, qids)
+        for c in s["cities"]:
+            if "error" in c:
+                print(f"{c['qid']} {c['name']}: {c['error']}")
+            else:
+                print(f"{c['qid']} {c['name']}: gefunden {c['n_found']}, vorhanden {c['n_present']}, "
+                      f"neu {c['n_new']}, Abweichungen {len(c['deviations'])}")
+        for name in s["files"]:
+            print("out/" + name)
     elif args.cmd == "organisations":
         s = pipeline.organisations_compare(client, candidates=not args.no_candidates)
         print(f"Fertig. Siehe out/{s['date']}_P7704_organisationen.md")
         for name in s["files"]:
             print("out/" + name)
     elif args.cmd == "export-qs":
-        for p in pipeline.export_qs(args.property, args.action, args.date):
+        for p in pipeline.export_qs(args.property, args.action, args.date, args.country):
             print(p)
 
 
