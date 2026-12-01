@@ -803,7 +803,18 @@ def write_contact_summary(s: dict, path: Path) -> None:
 def write_population_summary(cities: list[dict], path: Path, date: str) -> None:
     L = [f"# Einwohnerzahlen (P1082), Lauf {date}", "",
          "Quellen: Destatis Gemeindeverzeichnis (31.12.) bzw. Statistik Austria (CC BY 4.0; Jahresbeginn "
-         "und Volkszählungen). Alle Vorschläge sind Entwürfe."]
+         "und Volkszählungen). Alle Vorschläge sind Entwürfe. Männer/Frauen als Qualifikatoren P1540/P1539 "
+         "(nicht bei Volkszählungen)."]
+    done = [c for c in cities if "error" not in c]
+    if len(done) > 1:
+        L += ["", "| Stadt | QID | gefunden | vorhanden | neu | von Hand | m/w ergänzen | Abweichungen |",
+              "|---|---|---:|---:|---:|---:|---:|---:|"]
+        L += [f"| {c['name']} | {c['qid']} | {c['n_found']} | {c['n_present']} | {c['n_new']} | {c['n_manual']} "
+              f"| {c['n_sex']} | {len(c['deviations'])} |" for c in done]
+        L.append(f"| **Summe ({len(done)})** | | {sum(c['n_found'] for c in done)} "
+                 f"| {sum(c['n_present'] for c in done)} | {sum(c['n_new'] for c in done)} "
+                 f"| {sum(c['n_manual'] for c in done)} | {sum(c['n_sex'] for c in done)} "
+                 f"| {sum(len(c['deviations']) for c in done)} |")
     for c in cities:
         L += ["", f"## {c['name'] or c['qid']} ({c['qid']})", ""]
         if "error" in c:
@@ -812,7 +823,10 @@ def write_population_summary(cities: list[dict], path: Path, date: str) -> None:
         L += [f"- Schlüssel: {c['key']}",
               f"- gefunden: {c['n_found']} Werte ({c['found'] or '–'})",
               f"- schon vorhanden: {c['n_present']} ({c['present'] or '–'})",
-              f"- neue Vorschläge: {c['n_new']} ({c['new'] or '–'})",
+              f"- neue Vorschläge: {c['n_new']} ({c['new'] or '–'}), davon mit Männern/Frauen: {c['n_new_sex']}",
+              f"- davon über Kreis und Namen zugeordnet (AGS damals anders): {c.get('n_old', 0)}",
+              f"- Männer/Frauen an vorhandene Aussagen: {c['n_sex']}",
+              f"- von Hand anzulegen (gleicher Wert schon vergeben): {c['n_manual']} ({c['manual'] or '–'})",
               f"- Abweichungen: {len(c['deviations']) or 'keine'}"]
         L += [f"  - {d}" for d in c["deviations"]]
         if c["notes"]:

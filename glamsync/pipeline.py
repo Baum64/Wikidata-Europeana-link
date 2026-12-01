@@ -721,7 +721,7 @@ def _org_classes(wd: Wikidata, classes: set[str]) -> dict[str, bool]:
     return known
 
 
-def population_compare(client: CachedClient, qids: list[str]) -> dict:
+def population_compare(client: CachedClient, qids: list[str], tag: str = "") -> dict:
     """P1082 für Gemeinden (DE: P439, AT: P964): QS-Entwürfe, Prüfbericht und Zusammenfassung."""
     import csv
 
@@ -729,11 +729,18 @@ def population_compare(client: CachedClient, qids: list[str]) -> dict:
 
     wd = Wikidata(client)
     date = export.today()
+    stem = "_".join(x for x in ("einwohner", tag) if x)
+    for old in [f for label in ("entwurf", "geschlecht_entwurf", "namenszuordnung_entwurf")
+                for f in config.OUT_DIR.glob(f"{export.qs_stem(date, 'P1082', stem, label)}_part*{export.QS_EXT}")]:
+        if any(line.startswith("Q") for line in old.read_text(encoding="utf-8").splitlines()):
+            raise SystemExit(f"out/{old.name} enthält freigegebene Zeilen und würde überschrieben – "
+                             "mit --name einen anderen Dateinamen wählen oder die Datei verschieben.")
     editions = {}
     for r in wd.query('SELECT ?item ?l WHERE { ?item wdt:P123 wd:Q764739 ; rdfs:label ?l . '
                       'FILTER(LANG(?l)="de" && REGEX(?l, "^Gemeindeverzeichnis [0-9]{4}$")) }'):
         editions[int(r["l"][-4:])] = r["item"].rsplit("/", 1)[1]
     log.info("Items für Gemeindeverzeichnis-Ausgaben: %d", len(editions))
+    released = P.released_lines(config.OUT_DIR.glob(f"*_P1082_einwohner*_frei_part*{export.QS_EXT}"))
     germany = P.Germany(client.session, refresh=not client.use_cache, editions=editions)
     austria = P.Austria(client.session, refresh=not client.use_cache)
 
@@ -743,7 +750,7 @@ def population_compare(client: CachedClient, qids: list[str]) -> dict:
             "action": "wbgetentities", "ids": "|".join(qids[i:i + 50]), "props": "claims|labels", "format": "json"})
         entities.update((d or {}).get("entities", {}))
 
-    groups, report, cities = [], [], []
+    groups, old_groups, sex_groups, report, cities = [], [], [], [], []
     for qid in qids:
         e = entities.get(qid)
         if e is None or "missing" in e:  # fehlend oder weitergeleitet
@@ -763,16 +770,31 @@ def population_compare(client: CachedClient, qids: list[str]) -> dict:
         source, notes = (germany if prop == "P439" else austria).series(keys[prop])
         statements = P.parse_statements(claims.get("P1082", []))
         res = P.compare(source, statements)
+        sex_add, sex_review = P.sex_additions(res, statements)
+        res.review += sex_review
+        # schon in einer frei-Datei (noch nicht eingespielt) → nicht erneut vorschlagen
+        res.new = [v for v in res.new if (qid, v.value, v.date) not in released]
+        sex_add = [(v, st) for v, st in sex_add if (qid, v.value, "") not in released]
         notes += P.jumps(source)
         preferred = max((s.date for s in statements if s.rank == "preferred" and s.date), default=None)
         if preferred and res.new and res.new[-1].date > preferred:
             notes.append(f"neuer Wert {res.new[-1].date} ist jünger als der bevorzugte ({preferred}): "
                          "Rang von Hand umstellen")
         head = f"# {name} ({qid}), {prop} {', '.join(keys[prop])}"
-        for tag, items in (("", [v for v in res.new if v.precision == 11]),
+        old = [v for v in res.new if v.by_name]
+        for tag, items in (("", [v for v in res.new if v.precision == 11 and v not in old]),
                            (": Volkszählungen auf heutigem Gebietsstand", [v for v in res.new if v.precision == 9])):
             if items:
                 groups.append([head + tag, *(P.qs_line(qid, v, date) for v in items)])
+        if old:
+            lines = [head + ": Zuordnung über Land, Gemeindename und Kreis"]
+            for v in old:
+                if v.note:
+                    lines.append(f"# {v.date}: {v.note}")
+                lines.append(P.qs_line(qid, v, date))
+            old_groups.append(lines)
+        if sex_add:
+            sex_groups.append([head, *(P.qs_sex_line(qid, v, st, date) for v, st in sex_add)])
         for src, st, hint in res.review:
             report.append({"qid": qid, "name": name,
                            "wd_datum": st.date if st else "", "wd_wert": st.value if st else "",
@@ -783,6 +805,9 @@ def population_compare(client: CachedClient, qids: list[str]) -> dict:
                        "found": P.year_ranges(sorted({int(v.year) for v in source})), "n_found": len(source),
                        "present": P.year_ranges(sorted({int(v.year) for v, _ in res.present})),
                        "n_present": len(res.present), "n_new": len(res.new),
+                       "n_manual": len(res.manual), "n_sex": len(sex_add), "n_old": len(old),
+                       "n_new_sex": sum(1 for v in res.new if v.sexes),
+                       "manual": P.year_ranges(sorted({int(v.year) for v in res.manual})),
                        "new": P.year_ranges(sorted({int(v.year) for v in res.new})),
                        "deviations": [f"{v.date}: Wikidata {s.value}, Quelle {v.value} ({s.value - v.value:+d})"
                                       for v, s, h in res.review if h.startswith("Abweichung")],
@@ -793,15 +818,26 @@ def population_compare(client: CachedClient, qids: list[str]) -> dict:
     if groups:
         intro = "# P1082 Einwohnerzahlen – Entwürfe. Freigeben: das # direkt vor der QID löschen."
         groups[0] = [intro, *groups[0]]
-    files += export.write_qs_groups(groups, "P1082", "einwohner", "entwurf", date)
-    check = export.out_path(date, "einwohner_pruefen", ".csv", "P1082")
+    files += export.write_qs_groups(groups, "P1082", stem, "entwurf", date)
+    if old_groups:
+        old_groups[0] = ["# P1082 aus Jahren, in denen die heutige AGS nicht gilt (1950–1971 und z. B. Region "
+                         "Hannover vor 2001): Zuordnung über Land, Gemeindename, bei Gleichnamigen über Kreis bzw. "
+                         "Zusatz „Stadt“. Werte gelten für das Gemeindegebiet von damals. Freigeben: '#' vor der "
+                         "QID löschen.", *old_groups[0]]
+    files += export.write_qs_groups(old_groups, "P1082", stem, "namenszuordnung_entwurf", date)
+    if sex_groups:
+        sex_groups[0] = ["# P1082: Männer (P1540) / Frauen (P1539) an vorhandene Aussagen – QuickStatements V1 "
+                         "findet die Aussage über den Wert (am Item nur einmal vorhanden). Freigeben: '#' vor der "
+                         "QID löschen.", *sex_groups[0]]
+    files += export.write_qs_groups(sex_groups, "P1082", stem, "geschlecht_entwurf", date)
+    check = export.out_path(date, f"{stem}_pruefen", ".csv", "P1082")
     with check.open("w", newline="", encoding="utf-8") as fh:
         cols = ["qid", "name", "wd_datum", "wd_wert", "quelle_datum", "quelle_wert", "differenz", "hinweis",
                 "quelle_url"]
         w = csv.DictWriter(fh, cols)
         w.writeheader()
         w.writerows(report)
-    summary = export.out_path(date, "einwohner", ".md", "P1082")
+    summary = export.out_path(date, stem, ".md", "P1082")
     export.write_population_summary(cities, summary, date)
     return {"date": date, "cities": cities, "files": [p.name for p in [*files, check, summary]]}
 

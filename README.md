@@ -1440,13 +1440,18 @@ python -m glamsync einwohner --file staedte.txt
 
 | | Quelle | Stichtag | Schlüssel |
 |---|---|---|---|
-| DE | [Destatis Gemeindeverzeichnis](https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/_inhalt.html), Jahresauszüge | 31.12., seit 1990, Gebietsstand des Jahres | P439 |
+| DE | [Destatis Gemeindeverzeichnis](https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/_inhalt.html), Jahresauszüge | 31.12. seit 1975 (bis 1989 früheres Bundesgebiet), Gebietsstand des Jahres; dazu 1950–1970 (s. u.) | P439 |
 | AT | Statistik Austria, [data.statistik.gv.at](https://data.statistik.gv.at) (CC BY 4.0) | Jahresbeginn seit 2002; Volkszählungen 1869–2011 | P964 |
 
 - Die GENESIS-Datenbank von Destatis führt Tabelle 12411-0015 nur auf Kreisebene (Stand 30.11.2026),
   deshalb dient das Gemeindeverzeichnis als Quelle. Es braucht kein Konto.
 - Vorgeschlagen werden nur Jahre ohne Aussage; auch ein anderer Stichtag im selben Jahr zählt als
   vorhanden. Abweichungen stehen in `<datum>_P1082_einwohner_pruefen.csv`.
+- QuickStatements V1 legt keine zweite Aussage mit gleichem Wert an, sondern hängt Datum und
+  Fundstelle an die vorhandene. Solche Jahre werden nicht vorgeschlagen und stehen im Prüfbericht
+  („von Hand anlegen“).
+- Mit `--name NDS` heißen die Dateien `<datum>_P1082_einwohner_NDS_…`. Eine Entwurfsdatei mit
+  freigegebenen Zeilen wird nie überschrieben.
 - Entwürfe in `<datum>_P1082_einwohner_entwurf_partNN.txt`: Freigeben heißt, das `#` direkt vor der
   QID zu löschen; Kommentare beginnen mit `# `.
 - Jede Aussage hat P854 und P813; P459 steht bei Fortschreibung (DE) und Volkszählung, P248 beim
@@ -1454,6 +1459,19 @@ python -m glamsync einwohner --file staedte.txt
 - `<datum>_P1082_einwohner.md` meldet je Stadt Jahre, Abweichungen und Sprünge. Österreich rechnet alle
   Werte auf den heutigen Gebietsstand um.
 - Den Rang (bevorzugt) setzt QuickStatements V1 nicht; das bleibt Handarbeit.
+- Männer/Frauen (DE alle Jahre, AT Jahresbeginn) stehen als Qualifikatoren P1540/P1539 an der
+  P1082-Aussage, wie bei rund 11.000 deutschen Gemeinden üblich; der Hauptwert bleibt die Gesamtzahl.
+  Nur wenn sich beide zur Gesamtzahl addieren. Vorhandene Aussagen (gleicher Wert und Stichtag, Wert am
+  Item nur einmal) bekommen sie über `<datum>_P1082_einwohner_geschlecht_entwurf_partNN.txt`.
+- Vor 1990 kann eine heutige AGS eine andere Gemeinde gemeint haben; solche Jahre werden nur übernommen,
+  wenn der Gemeindename gleich ist (auch in früherer Form: „Münden“ für Hann. Münden, „Harzburg, Bad“).
+- Auszüge 1950–1971 (Stände 13.09.1950 VZ, 31.12.1953, 25.09.1956, 06.06.1961 VZ, 27.05.1970 VZ auf
+  Gebietsstand 31.12.1971) und Jahre, in denen die heutige AGS fehlt (Region Hannover vor 2001): Zuordnung
+  über Land und Gemeindenamen, bei Gleichnamigen über den Kreis, sonst über den Zusatz „Stadt“; gemeindefreie
+  Gebiete zählen nicht. Diese Werte stehen getrennt in `…_namenszuordnung_entwurf_partNN.txt`, mit
+  Hinweisen (Name/Kreis damals, Fläche deutlich kleiner).
+- Zeilen aus `…_frei_partNN.txt` (freigegeben, noch nicht eingespielt) werden nicht erneut vorgeschlagen.
+- Die Auszüge 2022 und 2023 beruhen noch auf dem Zensus 2011; erst ab 2024 Zensus 2022.
 
 ## Projektstruktur
 

@@ -112,6 +112,7 @@ def main(argv: list[str] | None = None) -> None:
     ew = sub.add_parser("einwohner", help="Einwohnerzahlen (P1082) für Gemeinden in DE und AT aus amtlichen "
                                           "Quellen – nur QS-Entwürfe")
     ew.add_argument("qids", nargs="*", help="QIDs, z. B. Q4122 Q483522")
+    ew.add_argument("--name", default="", help="Zusatz im Dateinamen, z. B. NDS")
     ew.add_argument("--file", help="Datei mit QIDs (beliebig getrennt, Zeilen mit '#' werden übergangen)")
 
     og = sub.add_parser("organisations", help="Organisationen europaweit: Europeana ↔ Wikidata (P7704 organisation/…)")
@@ -225,13 +226,13 @@ def main(argv: list[str] | None = None) -> None:
         qids = list(dict.fromkeys(re.findall(r"\bQ[1-9]\d*\b", text)))
         if not qids:
             ap.error("keine QID angegeben")
-        s = pipeline.population_compare(client, qids)
+        s = pipeline.population_compare(client, qids, args.name)
         for c in s["cities"]:
             if "error" in c:
                 print(f"{c['qid']} {c['name']}: {c['error']}")
             else:
                 print(f"{c['qid']} {c['name']}: gefunden {c['n_found']}, vorhanden {c['n_present']}, "
-                      f"neu {c['n_new']}, Abweichungen {len(c['deviations'])}")
+                      f"neu {c['n_new']}, von Hand {c['n_manual']}, Abweichungen {len(c['deviations'])}")
         for name in s["files"]:
             print("out/" + name)
     elif args.cmd == "organisations":
