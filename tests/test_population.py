@@ -173,3 +173,50 @@ def test_zuordnung_ueber_stadtzusatz():
             P.OldRow("Niedersachsen", "Blankenburg", (5723, 3.0, "Braunlage, Stadt", None, None))]
     assert P.match_old(rows, "Niedersachsen", "Region Hannover", "Lehrte, Stadt")[0].numbers[0] == 21257
     assert P.match_old(rows, "Niedersachsen", "Goslar", "Braunlage, Stadt")[0].numbers[0] == 5723
+
+
+def test_namensformen_sh_saar():
+    assert P._plain("St. Ingbert, Stadt") == P._plain("Sankt Ingbert, Stadt") == "sankt ingbert"
+    assert P.name_variants("Neustadt in Holstein, Stadt")[-1] == "neustadt"
+    assert P.name_variants("Lauenburg/Elbe, Stadt")[-1] == "lauenburg"
+    rows = [P.OldRow("Saarland", "Ottweiler", (45625, 3.0, "Neunkirchen/Saar, Stadt", None, None)),
+            P.OldRow("Saarland", "Sankt Wendel", (508, 3.0, "Neunkirchen/Nahe", None, None))]
+    assert P.match_old(rows, "Saarland", "Neunkirchen", "Neunkirchen, Stadt")[0].numbers[0] == 45625
+    rows = [P.OldRow("Schleswig-Holstein", "Oldenburg (Holstein)", (14466, 3.0, "Neustadt (Holstein), Stadt", None, None))]
+    assert P.match_old(rows, "Schleswig-Holstein", "Ostholstein", "Neustadt in Holstein, Stadt")[0]
+
+
+def test_saarland_1956_stichtag():
+    assert P.GV_OLD_LAND[(1956, "Saarland")][0] == "1956-12-31"
+
+
+def test_berlin_west_ist_nicht_berlin():
+    assert P._plain("Berlin (West), Stadt") != P._plain("Berlin, Stadt")
+    g = P.Germany(None, editions={})
+    g._years = {1985: {"11000000": (1860084, 480.0, "Berlin (West), Stadt", None, None)},
+                2000: {"11000000": (3382169, 891.0, "Berlin, Stadt", None, None)}}
+    g._old = {}
+    values, _ = g.series(["11000000"])
+    assert [v.year for v in values] == ["2000"]
+
+
+def test_wikidata_nur_jahr_ist_keine_abweichung():
+    res = P.compare([src("1987-12-31", 556302)], [P.Statement(551904, "1987-00-00", 9)])
+    assert not res.new and "Jahresangabe" in res.review[0][2] and len(res.present) == 1
+
+
+def test_spread_keeps_two_year_gap_to_existing_and_chosen():
+    new = [P.SourceValue(f"{y}-01-01", 11, 1000 + y, "u") for y in range(2002, 2027)]
+    have = [P.Statement(1, "2016-01-01", 11), P.Statement(2, "2018-01-01", 11),
+            P.Statement(3, "2017-01-01", 11, rank="deprecated")]
+    keep, later = P.spread(new, have, 2)
+    assert [v.year for v in keep] == ["2002", "2004", "2006", "2008", "2010", "2012", "2014",
+                                      "2020", "2022", "2024", "2026"]
+    assert len(keep) + len(later) == len(new)
+
+
+def test_spread_census_year_precision():
+    new = [P.SourceValue("2001", 9, 5, "u"), P.SourceValue("2002-01-01", 11, 6, "u"),
+           P.SourceValue("2003-01-01", 11, 7, "u")]
+    keep, _ = P.spread(new, [], 2)
+    assert [v.date for v in keep] == ["2001", "2003-01-01"]

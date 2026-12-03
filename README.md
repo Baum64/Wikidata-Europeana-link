@@ -553,6 +553,8 @@ Wikidata zeigt. Zunächst werden nur **Großstädte** abgeglichen, standardmäß
 python -m glamsync cities                               # alle europäischen Staaten (Standard)
 python -m glamsync cities --country Q183                # nur Deutschland
 python -m glamsync cities --country Q183,Q40,Q39 --min-population 50000
+python -m glamsync cities --min-population 150000 --only-population   # Grenze auch für „Großstadt“
+python -m glamsync cities --from-europeana                          # alle Städte/Gemeinden mit Objekten
 ```
 
 - **Länder (`europa`):** Alle souveränen Staaten (Q3624078) mit Kontinent Europa (P30 Q46),
@@ -576,11 +578,12 @@ python -m glamsync cities --country Q183,Q40,Q39 --min-population 50000
 - **Europeana-Dubletten:** Viele Städte gibt es in Europeana zwei- oder dreimal mit
   identischen Daten. Weil P7704 einwertig ist, gilt:
   1. Führt Wikidata bereits einen der Orte, zählt dieser.
-  2. Sonst wird der Ort mit eindeutig den meisten verknüpften Objekten
-     (`isAggregatedBy.recordCount`) vorgeschlagen.
+  2. Sonst wird der Ort mit eindeutig den meisten verknüpften Objekten vorgeschlagen.
   3. Bei Gleichstand ist der Fall `mehrdeutig` und steht nur im Bericht.
-- **Orte ohne Objekte:** Hat der vorgeschlagene Ort in Europeana 0 verknüpfte Objekte
-  (`isAggregatedBy.recordCount`), bekommt er wie bei den Personen den Status
+- **Objektzahl:** Treffer der Europeana-Suche `edm_place:"http://data.europeana.eu/place/<n>"`.
+  `isAggregatedBy.recordCount` der Entity API weicht davon ab (z. B. Prag 47.934 statt 97.951,
+  02.12.2026).
+- **Orte ohne Objekte:** Findet die Suche unter dem vorgeschlagenen Ort nichts, bekommt er wie bei den Personen den Status
   `fehlt_ohne_objekte` und landet in einer eigenen QS-Datei (zunächst nicht einspielen).
 - **Ausgabe:**
   - `out/<datum>_P7704_staedte_<land|europa>.csv` (Bericht mit Länderspalte) und
@@ -806,7 +809,7 @@ machen. Die anderen Kommandos brechen weiterhin nach 40 s ab.
 
 **Ausgabe:** `out/<datum>_P7704_organisationen.csv` (eine Zeile je Befund, Spalte `datei` nennt die
 QS-Datei, `(#)` = auskommentiert), `out/<datum>_P7704_organisationen.md` (Zusammenfassung mit
-Tabelle nach Land), `out/<datum>_P7704_organisationen_{neu,ohne_objekte,pruefen,kandidaten,kandidaten_ohne_objekte,korrektur,loeschen}_partNN.txt`.
+Tabelle nach Land), `out/<datum>_P7704_organisationen_{neu,ohne_objekte,pruefen,pruefen_ohne_objekte,kandidaten,kandidaten_ohne_objekte,korrektur,loeschen}_partNN.txt`.
 Fundstelle aller Vorschläge: S248 Europeana (Q234110) + S813.
 
 **Ergebnis 27.11.2026** (Europeana-Stand 21.11.2026: 5.587 Organisationen, 1.042 mit sameAs;
@@ -1452,6 +1455,9 @@ python -m glamsync einwohner --file staedte.txt
   („von Hand anlegen“).
 - Mit `--name NDS` heißen die Dateien `<datum>_P1082_einwohner_NDS_…`. Eine Entwurfsdatei mit
   freigegebenen Zeilen wird nie überschrieben.
+- `--abstand 2` schlägt nur Jahre vor, die mindestens zwei Jahre von jedem Eintrag entfernt liegen
+  (vorhandene Aussagen und schon gewählte Vorschläge, chronologisch von vorn); die übrigen stehen im
+  Bericht als „zurückgestellt“ und kommen bei einem späteren Lauf ohne die Option.
 - Entwürfe in `<datum>_P1082_einwohner_entwurf_partNN.txt`: Freigeben heißt, das `#` direkt vor der
   QID zu löschen; Kommentare beginnen mit `# `.
 - Jede Aussage hat P854 und P813; P459 steht bei Fortschreibung (DE) und Volkszählung, P248 beim

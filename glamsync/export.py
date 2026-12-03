@@ -335,7 +335,7 @@ def write_registry_summary(s: dict, path: Path) -> None:
 # --- Städteabgleich (Europeana-Orte) ----------------------------------------------
 def write_city_report(rows: list[dict], path: Path) -> None:
     cols = ["land", "qid", "wikidata_label", "europeana_id", "europeana_label", "europeana_url", "status",
-            "P7704_vorschlag", "P7704_wikidata", "aktion", "hinweis"]
+            "P7704_vorschlag", "P7704_wikidata", "aktion", "hinweis", "objekte", "art"]
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, delimiter=";")
@@ -347,15 +347,23 @@ def write_city_summary(s: dict, path: Path) -> None:
     lines = [
         f"# Städteabgleich Europeana-Orte ↔ Wikidata ({s['country']}, {s['date']})",
         "",
-        f"- Grundmenge: P31 {s['class']} (Großstadt) oder Stadt (Q515) mit ≥ {s['min_population']:_} Einwohnern "
+        f"- Grundmenge: P31 {s['class']} (Großstadt){' mit derselben Einwohnergrenze' if s.get('only_population') else ''} "
+        f"oder Stadt (Q515) mit ≥ {s['min_population']:_} Einwohnern "
         f"({'P31/P279*' if s['subclasses'] else 'nur direkte P31'}), ohne aufgelöste (P576); "
         f"{s['countries']} Länder: **{s['cities']} Städte**".replace("_", "."),
         "- Zuordnung ausschließlich über sameAs der Europeana-Orte (`/entity/resolve`), kein Namensabgleich.",
+        "- Objektzahl je Ort: Treffer der Europeana-Suche (`edm_place`).",
         "- Fundstelle in den QuickStatements: S248 Europeana (Q234110) + S813 Abrufdatum.",
         "",
         "| Status | Anzahl |",
         "|---|---:|",
     ]
+    if s.get("from_europeana"):
+        e = s["from_europeana"]
+        lines[2] = (f"- Grundmenge aus Europeana: {e['places']} Orte mit Objekten → {e['linked_items']} Wikidata-Items "
+                    f"(sameAs), davon {e['europe']} in Europa; **{s['cities']} Städte/Gemeinden** (P31/P279* Q515, Q3957, "
+                    f"Q15284), {e['other']} andere Orte nicht berücksichtigt. Reine Gemeinden: Dateien `…_gemeinden_…`.")
+        lines[3] = "- Zuordnung ausschließlich über sameAs der Europeana-Orte (Ortsliste der Entity API), kein Namensabgleich."
     lines += [f"| {k} | {v} |" for k, v in s["status"].items()]
     if s.get("failed"):
         lines += ["", "**Nicht abrufbar (SPARQL-Fehler):** " + ", ".join(s["failed"])]

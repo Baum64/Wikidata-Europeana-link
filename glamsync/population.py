@@ -40,6 +40,9 @@ GV_OLD = {  # Auszug → (Stichtag der Bevölkerung, P459); spätere Auszüge wi
     1961: ("1961-06-06", "Q39825"),
     1971: ("1970-05-27", "Q39825"),  # Auszüge 1969/1970 fehlen; Gebietsstand 31.12.1971
 }
+GV_OLD_LAND = {  # abweichender Stand für ein Land: (Auszug, Land) → (Stichtag, P459)
+    (1956, "Saarland"): ("1956-12-31", "Q52679562"),  # Kopf: „25.09.1956 / SL 31.12.1956“; Saarland erst ab 1957 BRD
+}
 OLD_AREA_RATIO = 0.7     # Fläche damals < 70 % der von 1977 → Hinweis „Gebiet deutlich kleiner“
 AT_DATA = "https://data.statistik.gv.at/data/{name}.csv"
 AT_META = "https://data.statistik.gv.at/web/meta.jsp?dataset={name}"
@@ -146,6 +149,10 @@ def compare(source: list[SourceValue], statements: list[Statement]) -> Compariso
             elif src.precision <= 9 and _turn_of_year(s):  # Volkszählungen liegen nie am Jahreswechsel
                 res.present.append((src, s))
                 res.review.append((src, s, "anderer Stichtag im selben Jahr; kein Vorschlag"))
+            elif (s.precision or 0) <= 9 < src.precision:  # z. B. Zensus 2011 nur als „2011“ eingetragen
+                res.present.append((src, s))
+                res.review.append((src, s, "anderer Stichtag im selben Jahr (Wikidata nur Jahresangabe, "
+                                           "vermutlich Zählung); kein Vorschlag"))
             else:
                 res.review.append((src, s, "Abweichung; kein Vorschlag"))
         if exact:
@@ -199,6 +206,21 @@ def sex_additions(res: Comparison, statements: list[Statement]) -> tuple[list[tu
     return add, review
 
 
+def spread(new: list[SourceValue], statements: list[Statement], gap: int
+           ) -> tuple[list[SourceValue], list[SourceValue]]:
+    """Nur Jahre mit mindestens `gap` Jahren Abstand zu allen Einträgen – vorhandenen Aussagen und schon
+    gewählten Vorschlägen –, chronologisch von vorn. Rückgabe (vorschlagen, zurückgestellt)."""
+    taken = {int(s.year) for s in statements if s.year and s.rank != "deprecated"}
+    keep, later = [], []
+    for v in sorted(new, key=lambda v: v.date):
+        if all(abs(int(v.year) - t) >= gap for t in taken):
+            keep.append(v)
+            taken.add(int(v.year))
+        else:
+            later.append(v)
+    return keep, later
+
+
 def jumps(source: list[SourceValue]) -> list[str]:
     """Hinweise auf Gebietsänderungen (Fläche) und Sprünge in den Stichtagswerten."""
     out: list[str] = []
@@ -224,7 +246,10 @@ def _plain(name: str) -> str:
     m = re.match(r"([^,]+), Bad\b", name)
     if m:
         name = "Bad " + m.group(1)
-    return re.split(r"[,(]", name)[0].strip().casefold()
+    part = re.search(r"\((West|Ost)\)", name)  # Berlin (West) ist nicht Berlin
+    name = re.split(r"[,(]", name)[0].strip().casefold()
+    name = re.sub(r"^st\. ?", "sankt ", name)
+    return f"{name} ({part.group(1).casefold()})" if part else name
 
 
 def name_variants(name: str) -> list[str]:
@@ -233,7 +258,7 @@ def name_variants(name: str) -> list[str]:
     base = _plain(name)
     out = [base]
     short = re.sub(r"^(bad|hann\.|hannoversch) ", "", base)
-    short = re.sub(r" (am|an der|in der|im|bei|ob der) .*$", "", short)
+    short = re.sub(r"(/.*| (am|an der|in der|in|im|bei|ob der) .*)$", "", short)
     if short != base and short:
         out.append(short)
     return out
@@ -432,7 +457,8 @@ def match_old(rows: list[OldRow], land: str, kreis: str, name: str) -> tuple[Old
     der Kreis (heutiger Kreis oder gleichnamiger Stadtkreis), sonst der Zusatz („Stadt“) hinter dem Komma.
     Rückgabe (Treffer, Grund wenn keiner)."""
     for target in name_variants(name):
-        hits = [r for r in rows if r.land == land and _plain(r.name) == target and "gemfr" not in r.name]
+        hits = [r for r in rows if r.land == land and target in (_plain(r.name), _plain(r.name).split("/")[0])
+                and "gemfr" not in r.name]
         if hits:
             break
     if len(hits) > 1:
@@ -446,7 +472,8 @@ def match_old(rows: list[OldRow], land: str, kreis: str, name: str) -> tuple[Old
 
 def _suffix(name: str) -> str:
     """„Lehrte, Stadt“ → „stadt“; „Hannover, Landeshauptstadt“ → „landeshauptstadt“."""
-    return _clean(name).split(",", 1)[1].strip().casefold() if "," in name else ""
+    suffix = _clean(name).split(",", 1)[1].strip().casefold() if "," in name else ""
+    return "stadt" if "stadt" in suffix else suffix  # Kreisstadt, Landeshauptstadt, Stadt
 
 
 class Germany:
@@ -504,10 +531,13 @@ class Germany:
         sources += [(y, f"{y}-12-31", Q_UPDATE, self._trees[y]) for y in years
                     if str(y) not in have and y in self._trees]
         for file_year, date, method, rows in sorted(sources):
+            if not any(r.land == land for r in rows):
+                continue  # Land nicht im Auszug (Saarland vor 1956)
             hit, why = match_old(rows, land, kreis, name)
             if not hit:
                 failed.append(f"{date[:4]} {why}")
                 continue
+            date, method = GV_OLD_LAND.get((file_year, hit.land), (date, method))
             people, area, old_name, male, female = hit.numbers
             hints = []
             if _plain(old_name) != _plain(name):

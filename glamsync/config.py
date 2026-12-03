@@ -80,4 +80,5 @@ def user_agent() -> str:
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 EUROPEANA_ENTITY = "https://api.europeana.eu/entity"
+EUROPEANA_SEARCH = "https://api.europeana.eu/record/v2/search.json"
 DDB_API = "https://api.deutsche-digitale-bibliothek.de/2"

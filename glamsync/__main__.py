@@ -104,6 +104,12 @@ def main(argv: list[str] | None = None) -> None:
     st.add_argument("--min-population", type=int, default=100_000,
                     help="zusätzlich jede Stadt (Q515) ab dieser Einwohnerzahl (Standard: 100000)")
     st.add_argument("--subclasses", action=argparse.BooleanOptionalAction, default=True, help=SUB_HELP)
+    st.add_argument("--from-europeana", action="store_true",
+                    help="alle europäischen Städte/Gemeinden mit Objekten in Europeana, ohne Einwohnergrenze "
+                         "(--country/--class/--min-population werden ignoriert)")
+    # Objektzahlen der Orte stammen aus der Europeana-Suche, s. sources/places.search_count
+    st.add_argument("--only-population", action="store_true",
+                    help="--min-population gilt auch für die Städteklasse (Dateien erhalten den Zusatz _ab<N>k)")
 
     pe = sub.add_parser("persons", help="Personen: Europeana-Agents ↔ Wikidata (P7704 agent/…, P227)")
     pe.add_argument("--gnd", action="store_true",
@@ -114,6 +120,9 @@ def main(argv: list[str] | None = None) -> None:
     ew.add_argument("qids", nargs="*", help="QIDs, z. B. Q4122 Q483522")
     ew.add_argument("--name", default="", help="Zusatz im Dateinamen, z. B. NDS")
     ew.add_argument("--file", help="Datei mit QIDs (beliebig getrennt, Zeilen mit '#' werden übergangen)")
+    ew.add_argument("--abstand", type=int, default=0, metavar="JAHRE",
+                    help="nur Jahre mit mindestens JAHRE Abstand zu vorhandenen und schon vorgeschlagenen "
+                         "Einträgen vorschlagen (z. B. 2); die übrigen stehen als zurückgestellt im Bericht")
 
     og = sub.add_parser("organisations", help="Organisationen europaweit: Europeana ↔ Wikidata (P7704 organisation/…)")
     og.add_argument("--no-candidates", action="store_true",
@@ -209,7 +218,7 @@ def main(argv: list[str] | None = None) -> None:
             print("out/" + name)
     elif args.cmd == "cities":
         s = pipeline.cities_compare(client, args.country, args.city_class, args.subclasses,
-                                    args.min_population)
+                                    args.min_population, args.only_population, args.from_europeana)
         print(f"Fertig. Siehe out/{s['date']}_P7704_staedte_{s['country']}.md")
         for name in s["files"]:
             print("out/" + name)
@@ -226,7 +235,7 @@ def main(argv: list[str] | None = None) -> None:
         qids = list(dict.fromkeys(re.findall(r"\bQ[1-9]\d*\b", text)))
         if not qids:
             ap.error("keine QID angegeben")
-        s = pipeline.population_compare(client, qids, args.name)
+        s = pipeline.population_compare(client, qids, args.name, args.abstand)
         for c in s["cities"]:
             if "error" in c:
                 print(f"{c['qid']} {c['name']}: {c['error']}")

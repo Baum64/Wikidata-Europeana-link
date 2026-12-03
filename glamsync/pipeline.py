@@ -408,45 +408,94 @@ def normalize_value(prop: str, v: str) -> str:
 
 # --- Städte: Europeana-Orte ↔ Wikidata (P7704 place/<n>) ----------------------
 BIG_CITY = "Q1549591"  # Großstadt
+CITY_ROOTS = ("Q515", "Q3957")  # Stadt (city, town)
+MUNICIPALITY = "Q15284"  # Gemeinde – viele Städte sind in Wikidata nur so eingeordnet
+
+
+def _cities_from_europeana(client: CachedClient, wd: Wikidata):
+    """Gegenrichtung: alle Europeana-Orte mit Objekten → sameAs → europäische Städte und Gemeinden."""
+    from .sources import places
+
+    counts = places.places_with_objects(client)
+    log.info("Europeana: %d Orte mit Objekten", len(counts))
+    raw = places.fetch_all(client)
+    missing = [n for n in counts if n not in raw]
+    if missing:
+        log.warning("%d Orte aus der Facette fehlen in der Ortsliste (veraltete IDs)", len(missing))
+    recs = {n: places.place_record(n, raw[n]) for n in counts if n in raw}
+    redirects = wd.resolve_redirects({q for r in recs.values() for q in r.qids})
+    resolved: dict[str, list[str]] = {}
+    for n, r in recs.items():
+        for q in {redirects.get(q, q) for q in r.qids}:
+            resolved.setdefault(q, []).append(n)
+    log.info("%d Orte mit Objekten verweisen auf %d Wikidata-Items",
+             sum(1 for r in recs.values() if r.qids), len(resolved))
+    countries = wd.european_countries()
+    facts = {q: (cs, ts) for q, (cs, ts) in wd.country_and_classes(resolved).items() if cs & set(countries)}
+    classes = {t for _, ts in facts.values() for t in ts}
+    log.info("%d Items in Europa, %d Klassen zu prüfen", len(facts), len(classes))
+    city_classes = set().union(*(wd.subclasses_of(classes, root) for root in CITY_ROOTS))
+    muni_classes = wd.subclasses_of(classes - city_classes, MUNICIPALITY)
+    city_country, municipalities = {}, set()
+    for q, (cs, ts) in facts.items():
+        if not ts & (city_classes | muni_classes):
+            continue
+        city_country[q] = countries[min(cs & set(countries))]
+        if not ts & city_classes:
+            municipalities.add(q)
+    stats = {"places": len(counts), "linked_items": len(resolved), "europe": len(facts),
+             "other": len(facts) - len(city_country)}
+    resolved = {q: sorted(resolved[q], key=int) for q in city_country}
+    return countries, city_country, municipalities, resolved, recs, counts, stats
 
 
 def cities_compare(client: CachedClient, country: str = "europa", city_class: str = BIG_CITY,
-                   subclasses: bool = True, min_population: int = 100_000) -> dict:
+                   subclasses: bool = True, min_population: int = 100_000,
+                   only_population: bool = False, from_europeana: bool = False) -> dict:
     from . import persons as P
     from .match import classify_city
     from .sources import places
 
-    wd = Wikidata(client)
+    wd = Wikidata(client, patient=True)  # je Land eine Abfrage: bei Drosselung warten
     date = export.today()
 
-    # 1. Städte aus Wikidata – je Land einzeln abfragen (vermeidet Timeouts)
-    if country.lower() in ("europa", "europe"):
-        countries = wd.european_countries()
-        tag_country = "europa"
-    else:
-        countries = {c.strip(): c.strip() for c in country.split(",")}
-        tag_country = country.replace(",", "-")
-    city_country: dict[str, str] = {}
+    municipalities: set[str] = set()
+    stats: dict = {}
     failed: list[str] = []
-    for c, name in countries.items():
-        try:
-            found = wd.big_cities(c, city_class, min_population, subclasses)
-        except Exception as exc:  # z. B. SPARQL-Timeout bei einem Land
-            log.warning("Städte für %s (%s) nicht abrufbar: %s", name, c, exc)
-            failed.append(f"{name} ({c})")
-            continue
-        for q in found:
-            city_country.setdefault(q, name)
-        log.info("Wikidata: %s – %d Städte", name, len(found))
-    qids = sorted(city_country, key=lambda q: int(q[1:]))
-    items = wd.fetch_items(qids)
-    log.info("Wikidata: %d Städte insgesamt", len(qids))
+    if from_europeana:
+        tag_country = "europa_alle"
+        countries, city_country, municipalities, resolved, recs, counts, stats = _cities_from_europeana(client, wd)
+        qids = sorted(city_country, key=lambda q: int(q[1:]))
+        items = wd.fetch_items(qids)
+        log.info("Wikidata: %d Städte und Gemeinden, davon %d nur Gemeinde", len(qids), len(municipalities))
+    else:
+        # 1. Städte aus Wikidata – je Land einzeln abfragen (vermeidet Timeouts)
+        if country.lower() in ("europa", "europe"):
+            countries = wd.european_countries()
+            tag_country = "europa"
+        else:
+            countries = {c.strip(): c.strip() for c in country.split(",")}
+            tag_country = country.replace(",", "-")
+        city_country: dict[str, str] = {}
+        for c, name in countries.items():
+            try:
+                found = wd.big_cities(c, city_class, min_population, subclasses, only_population)
+            except Exception as exc:  # z. B. SPARQL-Timeout bei einem Land
+                log.warning("Städte für %s (%s) nicht abrufbar: %s", name, c, exc)
+                failed.append(f"{name} ({c})")
+                continue
+            for q in found:
+                city_country.setdefault(q, name)
+            log.info("Wikidata: %s – %d Städte", name, len(found))
+        qids = sorted(city_country, key=lambda q: int(q[1:]))
+        items = wd.fetch_items(qids)
+        log.info("Wikidata: %d Städte insgesamt", len(qids))
 
-    # 2. Europeana-Orte je Stadt über sameAs auflösen
-    resolved = {q: places.resolve_qid(client, q) for q in qids}
-    raw = {n: places.fetch_place(client, n) for ns in resolved.values() for n in ns}
-    recs = {n: places.place_record(n, d) for n, d in raw.items()}
-    counts = {n: places.record_count(d) for n, d in raw.items()}
+        # 2. Europeana-Orte je Stadt über sameAs auflösen
+        resolved = {q: places.resolve_qid(client, q) for q in qids}
+        raw = {n: places.fetch_place(client, n) for ns in resolved.values() for n in ns}
+        recs = {n: places.place_record(n, d) for n, d in raw.items()}
+        counts = {n: places.search_count(client, n) for n in raw}
 
     # 3. Rückwärtssuche: Hängt ein Ort schon an einem anderen Item?
     vals = {v for n in recs for v in (f"place/base/{n}", f"place/{n}")}
@@ -465,12 +514,16 @@ def cities_compare(client: CachedClient, country: str = "europa", city_class: st
     wd_findings = [f for f in wikidata_format_findings(items, set(), already) if f.prop == "P7704"]
 
     # 5. Ausgabe
+    if only_population:
+        tag_country += f"_ab{min_population // 1000}k"
     tag = f"staedte_{tag_country}"
     out = config.OUT_DIR
     files = []
     regular = [f for f in findings + wd_findings if f.status != P.OHNE_OBJEKTE]
     for action in ("new", "fix", "delete"):
-        files += export.write_qs(regular, "P7704", action, date, tag=tag)
+        files += export.write_qs([f for f in regular if f.qid not in municipalities], "P7704", action, date, tag=tag)
+        files += export.write_qs([f for f in regular if f.qid in municipalities], "P7704", action, date,
+                                 tag=f"{tag}_gemeinden")
     files += export.write_qs([f for f in findings if f.status == P.OHNE_OBJEKTE], "P7704", "new", date,
                              tag=tag, label="ohne_objekte")
 
@@ -484,6 +537,8 @@ def cities_compare(client: CachedClient, country: str = "europa", city_class: st
             "status": f.status, "P7704_vorschlag": f.source_value or "",
             "P7704_wikidata": f.old_value or "|".join(f.wikidata_values), "aktion": f.action or "",
             "hinweis": f.note,
+            "objekte": sum(counts[n] for n in nums if n in counts) if nums else "",
+            "art": "gemeinde" if f.qid in municipalities else "stadt",
         })
     rows.sort(key=lambda r: (r["land"], r["status"], r["wikidata_label"]))
     export.write_city_report(rows, export.out_path(date, f"staedte_{tag_country}", ".csv", "P7704"))
@@ -495,7 +550,7 @@ def cities_compare(client: CachedClient, country: str = "europa", city_class: st
     summary = {
         "date": date, "country": tag_country, "countries": len(countries), "failed": failed,
         "per_country": {k: dict(v) for k, v in sorted(per_country.items())}, "class": city_class, "subclasses": subclasses, "cities": len(qids),
-        "min_population": min_population,
+        "min_population": min_population, "only_population": only_population, "from_europeana": stats,
         "status": dict(Counter(f.status for f in findings).most_common()),
         "files": [p.name for p in files],
         "duplicates": [f"{city_country[q]}: {q} {items[q].label}: " + ", ".join(f"place/{n} ({counts[n]} Objekte)" for n in ns)
@@ -721,7 +776,7 @@ def _org_classes(wd: Wikidata, classes: set[str]) -> dict[str, bool]:
     return known
 
 
-def population_compare(client: CachedClient, qids: list[str], tag: str = "") -> dict:
+def population_compare(client: CachedClient, qids: list[str], tag: str = "", min_gap: int = 0) -> dict:
     """P1082 für Gemeinden (DE: P439, AT: P964): QS-Entwürfe, Prüfbericht und Zusammenfassung."""
     import csv
 
@@ -774,8 +829,14 @@ def population_compare(client: CachedClient, qids: list[str], tag: str = "") -> 
         res.review += sex_review
         # schon in einer frei-Datei (noch nicht eingespielt) → nicht erneut vorschlagen
         res.new = [v for v in res.new if (qid, v.value, v.date) not in released]
+        later = []
+        if min_gap:
+            res.new, later = P.spread(res.new, statements, min_gap)
         sex_add = [(v, st) for v, st in sex_add if (qid, v.value, "") not in released]
         notes += P.jumps(source)
+        if later:
+            notes.append(f"zurückgestellt (weniger als {min_gap} Jahre Abstand zu einem Eintrag): "
+                         f"{P.year_ranges(sorted({int(v.year) for v in later}))}")
         preferred = max((s.date for s in statements if s.rank == "preferred" and s.date), default=None)
         if preferred and res.new and res.new[-1].date > preferred:
             notes.append(f"neuer Wert {res.new[-1].date} ist jünger als der bevorzugte ({preferred}): "
@@ -977,7 +1038,8 @@ def organisations_compare(client: CachedClient, candidates: bool = True) -> dict
     files = []
     files += write([f for f in stage1 if f.status == FEHLT], "neu")
     files += write([f for f in stage1 if f.status == OHNE_OBJEKTE], "ohne_objekte")
-    files += write([f for f in stage1 if f.status == O.NAME_PRUEFEN], "pruefen")
+    files += write([f for f in stage1 if f.status == O.NAME_PRUEFEN and objects(f)], "pruefen")
+    files += write([f for f in stage1 if f.status == O.NAME_PRUEFEN and not objects(f)], "pruefen_ohne_objekte")
     files += write([f for f in cand_fs if objects(f)], "kandidaten")
     files += write([f for f in cand_fs if not objects(f)], "kandidaten_ohne_objekte")
     files += export.write_qs(wd_findings, "P7704", "fix", date, tag=tag)
@@ -986,7 +1048,9 @@ def organisations_compare(client: CachedClient, candidates: bool = True) -> dict
     def target(f, stage):
         if f.action == "new" and f.qid:
             if stage == 1:
-                return {FEHLT: "neu", OHNE_OBJEKTE: "ohne_objekte", O.NAME_PRUEFEN: "pruefen (#)"}.get(f.status, "")
+                if f.status == O.NAME_PRUEFEN:
+                    return ("pruefen" if objects(f) else "pruefen_ohne_objekte") + " (#)"
+                return {FEHLT: "neu", OHNE_OBJEKTE: "ohne_objekte"}.get(f.status, "")
             return ("kandidaten" if objects(f) else "kandidaten_ohne_objekte") + \
                 (" (#)" if f.status == O.KANDIDAT_SCHWACH else "")
         return {"fix": "korrektur", "delete": "loeschen"}.get(f.action or "", "")

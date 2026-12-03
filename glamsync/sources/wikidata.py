@@ -91,16 +91,20 @@ class Wikidata:
         return sorted({_strip(r["item"]) for r in rows}, key=lambda q: int(q[1:]))
 
     def big_cities(self, country: str, city_class: str = "Q1549591", min_population: int = 100_000,
-                   subclasses: bool = True) -> list[str]:
+                   subclasses: bool = True, only_population: bool = False) -> list[str]:
         """Großstädte: P31 = Großstadt (Q1549591) ODER Stadt (Q515) mit ≥ min_population Einwohnern (P1082).
 
         Die Klasse allein reicht nicht – z. B. fehlt Berlin (P31 Stadtstaat/Metropole).
+        Mit only_population gilt die Einwohnergrenze auch für die Großstadt-Klasse.
         """
         path = "wdt:P31/wdt:P279*" if subclasses else "wdt:P31"
+        big = f"{{ ?item {path} wd:{city_class} }}"
+        if only_population:
+            big = f"{{ ?item {path} wd:{city_class} ; wdt:P1082 ?p . FILTER(?p >= {int(min_population)}) }}"
         rows = self.query(f"""
 SELECT DISTINCT ?item WHERE {{
   ?item wdt:P17 wd:{country} .
-  {{ ?item {path} wd:{city_class} }}
+  {big}
   UNION {{ ?item {path} wd:Q515 ; wdt:P1082 ?pop . FILTER(?pop >= {int(min_population)}) }}
   FILTER NOT EXISTS {{ ?item wdt:P576 ?aufgeloest }}   # keine aufgelösten Städte (z. B. Altona)
 }}""")
@@ -524,6 +528,21 @@ SELECT ?item ?n WHERE {{ VALUES ?item {{ {" ".join(f"wd:{q}" for q in chunk)} }}
                           "aliases": {k: [x["value"] for x in v] for k, v in e.get("aliases", {}).items()}}
             if i % 20 == 0:
                 log.info("Bezeichnungen: %d/%d Items", min(i * batch, len(qids)), len(qids))
+        return out
+
+    def country_and_classes(self, qids: Iterable[str], batch: int = 300) -> dict[str, tuple[set[str], set[str]]]:
+        """QID → (P17, P31) für nicht aufgelöste Items (ohne P576)."""
+        out: dict[str, tuple[set[str], set[str]]] = {}
+        for i, chunk in enumerate(_chunks(sorted(set(qids)), batch), 1):
+            rows = self.query(f"""
+SELECT ?item ?c ?t WHERE {{ VALUES ?item {{ {" ".join(f"wd:{q}" for q in chunk)} }}
+  ?item wdt:P17 ?c ; wdt:P31 ?t . FILTER NOT EXISTS {{ ?item wdt:P576 ?e }} }}""")
+            for r in rows:
+                cs, ts = out.setdefault(_strip(r["item"]), (set(), set()))
+                cs.add(_strip(r["c"]))
+                ts.add(_strip(r["t"]))
+            if i % 20 == 0:
+                log.info("P17/P31: %d Pakete", i)
         return out
 
     def resolve_redirects(self, qids: Iterable[str], batch: int = 200) -> dict[str, str]:
