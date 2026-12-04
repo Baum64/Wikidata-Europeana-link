@@ -2,8 +2,9 @@
 
 Schlüsselreihenfolge für die Zuordnung Einrichtung → Wikidata-Item:
   1. Europeana sameAs → QID
-  2. ISIL (P791) exakt (Groß-/Kleinschreibung egal)
-  3. GND (P227) exakt
+  2. DDB-Institutions-ID (P13081) exakt – nur DDB-Datensätze, die Wikidata schon verlinkt
+  3. ISIL (P791) exakt (Groß-/Kleinschreibung egal)
+  4. GND (P227) exakt
 Kein automatischer Namensabgleich; Namensähnlichkeiten nur als Kandidatenliste.
 """
 
@@ -28,7 +29,7 @@ from .models import (
 from .normalize import PROPERTIES, check, compare_key, normalize
 
 # Properties, die nur übernommen werden, wenn die Quelle genau einen Wert liefert
-SINGLE_VALUE_ONLY = {"P214", "P213", "P7704"}
+SINGLE_VALUE_ONLY = {"P214", "P213", "P7704", "P13081"}
 
 # Lookup-Tabellen: Property → Vergleichsschlüssel → QIDs, in denen der Wert vorkommt
 Lookups = dict[str, dict[str, set[str]]]
@@ -63,18 +64,21 @@ def _qids_for(rec: SourceRecord, prop: str, lookups: Lookups) -> set[str]:
 
 def decide_qid(rec: SourceRecord, lookups: Lookups, redirects: dict[str, str]) -> RecordMatch:
     same_as = {redirects.get(q, q) for q in rec.qids}
+    by_ddb = _qids_for(rec, "P13081", lookups)
     by_isil = _qids_for(rec, "P791", lookups)
     by_gnd = _qids_for(rec, "P227", lookups)
 
     def disagreement(qid: str) -> str:
         notes = []
+        if by_ddb and by_ddb != {qid}:
+            notes.append(f"DDB-ID zeigt auf {','.join(sorted(by_ddb))}")
         if by_isil and by_isil != {qid}:
             notes.append(f"ISIL zeigt auf {','.join(sorted(by_isil))}")
         if by_gnd and by_gnd != {qid}:
             notes.append(f"GND zeigt auf {','.join(sorted(by_gnd))}")
         return "; ".join(notes)
 
-    for via, cands in (("sameAs", same_as), ("ISIL", by_isil), ("GND", by_gnd)):
+    for via, cands in (("sameAs", same_as), ("DDB-ID", by_ddb), ("ISIL", by_isil), ("GND", by_gnd)):
         if len(cands) == 1:
             qid = next(iter(cands))
             return RecordMatch(rec, qid, via, note=disagreement(qid))
@@ -134,9 +138,14 @@ def classify_property(
     if not valid_wd:
         # 3. fehlt_in_wikidata – sofern der Wert nicht schon an einem anderen Item hängt
         value = src_vals[0]
-        others = lookups.get(prop, {}).get(compare_key(prop, value), set()) - {qid}
+        holders = lookups.get(prop, {}).get(compare_key(prop, value), set())
+        others = holders - {qid}
         f.source_value = value
-        if len(src_vals) > 1:
+        if qid in holders and len(src_vals) == 1:
+            # Rückwärtssuche (live) findet den Wert an diesem Item, die Itemdaten (ggf. aus dem
+            # Cache) noch nicht – nie als neu vorschlagen
+            f.status, f.note = IDENTISCH, "laut Rückwärtssuche vorhanden (Itemdaten veraltet)"
+        elif len(src_vals) > 1:
             f.status, f.note = MEHRDEUTIG, "Quelle liefert mehrere Werte"
         elif others:
             f.status, f.note = MEHRDEUTIG, f"Wert bereits an {','.join(sorted(others))}"
@@ -188,6 +197,25 @@ def resolve_collisions(findings: list[Finding]) -> None:
             f.note = f"Wert wird für mehrere Items vorgeschlagen: {sorted(by_value[(f.prop, key)])}"
 
 
+def hold_name_mismatches(findings: list[Finding], source_names: dict[str, str],
+                         wd_names: dict[str, list[str]]) -> int:
+    """Neue Werte, deren Quellname keinem Label/Alias des Items gleicht (normalisiert, wie bei
+    organisations), → Status `name_pruefen`: Der Vorschlag bleibt, wird aber auskommentiert zur
+    Handprüfung ausgegeben. Schützt vor Haupt-/Teileinrichtungs-Verwechslungen über eine
+    gemeinsame ISIL/GND. `source_names`: Quell-ID → Name; `wd_names`: QID → Labels + Aliasse."""
+    from .orgs import NAME_PRUEFEN, names_match
+
+    n = 0
+    for f in findings:
+        if f.action != "new" or f.status != FEHLT:
+            continue
+        same, ratio = names_match([source_names.get(f.source_id, "")], wd_names.get(f.qid, []))
+        if not same:
+            f.status, n = NAME_PRUEFEN, n + 1
+            f.note = "; ".join(x for x in (f.note, f"kein Name gleich (Ähnlichkeit {ratio:.2f})") if x)
+    return n
+
+
 def wikidata_format_findings(
     items: dict[str, WikidataItem],
     europeana_org_ids: set[str],
@@ -215,8 +243,6 @@ def wikidata_format_findings(
                     else:
                         f.action = "delete"
                         f.note += "; ungültig – Löschung vorgeschlagen"
-                        if "P727" in f.note:
-                            f.note += " (Wert ggf. vorher nach P727 übertragen)"
                 elif c.normalized == s.value:
                     f.note += "; nicht automatisch korrigierbar"
                 elif s.has_refs or s.has_qualifiers:
@@ -239,7 +265,7 @@ def p7704_duplicates(scan: list[dict[str, str]]) -> list[Finding]:
     """Organisations-P7704-Werte, die an mehreren Items hängen."""
     by_value: dict[str, set[str]] = defaultdict(set)
     for r in scan:
-        if r["rank"].lower().startswith("deprecated"):
+        if "deprecated" in r["rank"].lower():
             continue
         norm = normalize("P7704", r["value"])
         if norm and norm.startswith("organisation/"):
@@ -251,6 +277,18 @@ def p7704_duplicates(scan: list[dict[str, str]]) -> list[Finding]:
                 out.append(Finding("P7704", MEHRDEUTIG, q, "wikidata", "", value, [],
                                    note=f"Dubletten-Verdacht: {value} an {','.join(sorted(qids))}"))
     return out
+
+
+def hold_duplicate_fixes(findings: list[Finding]) -> int:
+    """Korrekturen für Werte, die an mehreren Items hängen (Dubletten-Verdacht), nur berichten:
+    sonst stünde der korrigierte Wert mit Fundstelle an allen Dubletten."""
+    dups = {f.source_value for f in findings if f.prop == "P7704" and f.note.startswith("Dubletten-Verdacht")}
+    n = 0
+    for f in findings:
+        if f.prop == "P7704" and f.action == "fix" and f.source_value in dups:
+            f.action, n = None, n + 1
+            f.note += "; Wert an mehreren Items (Dublette) – erst klären"
+    return n
 
 
 # --- Namenskandidaten (nur zur Handprüfung) ----------------------------------

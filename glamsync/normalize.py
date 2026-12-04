@@ -111,6 +111,22 @@ def normalize_gnd(value: str | None) -> str | None:
     return v if _GND_RE.match(v) else None
 
 
+def gnd_checksum_ok(value: str) -> bool:
+    """Prüfziffer einer (normalisierten) GND-ID, Modulo 11, Gewichte 2, 3, … von rechts, 10 = X.
+
+    Am DNB-Dump vom 13.10.2026 belegt (2,1 Mio. IDs aus Körperschaften, Sachbegriffen, Geografika):
+    - neue IDs ohne Bindestrich (z. B. 1147706824): Prüfziffer = (11 − Summe mod 11) mod 11
+    - alte IDs mit Bindestrich (GKD/SWD, z. B. 4040795-0): Prüfziffer = Summe mod 11
+    """
+    m = re.fullmatch(r"(\d+)(-?)([0-9X])", value or "")
+    if not m:
+        return False
+    body, hyphen, check = m.groups()
+    s = sum(int(c) * w for w, c in enumerate(reversed(body), start=2))
+    r = s % 11 if hyphen else (11 - s % 11) % 11
+    return check == ("X" if r == 10 else str(r))
+
+
 # ---------------------------------------------------------------------------
 # P214 VIAF
 # ---------------------------------------------------------------------------
@@ -129,8 +145,10 @@ def normalize_viaf(value: str | None) -> str | None:
 # ---------------------------------------------------------------------------
 # P7704 Europeana entity
 # ---------------------------------------------------------------------------
-# 'organization/<n>' (amerikanisch) löst bei Europeana ebenso auf wie 'organisation/<n>' und gilt
-# daher als korrekt – dafür wird keine Korrektur vorgeschlagen.
+# 'organization/<n>' (amerikanisch) löst bei Europeana ebenso auf wie 'organisation/<n>', verletzt aber
+# den Format-Constraint von P7704 ((place|agent|concept|item|organisation)(/base)?/[1-9][0-9]*,
+# Stand 27.11.2026). Seit 27.11.2026 gilt es daher als Formatfehler mit Korrektur auf 'organisation/<n>'
+# (beim Vergleich zählen beide Schreibweisen weiterhin als gleich).
 # Agents, Orte, Begriffe, Zeiträume: Europeana führt sie inzwischen als <typ>/<n>
 # (API-ID, data.europeana.eu/<typ>/<n>); <typ>/base/<n> wird nur noch per 301 umgeleitet.
 # Neue Werte daher ohne 'base'; vorhandene <typ>/base/<n>-Werte gelten weiter als gültig
@@ -148,7 +166,7 @@ def normalize_p7704(value: str | None) -> str | None:
     'http://data.europeana.eu/organization/123'     → 'organisation/123'
     'http://data.europeana.eu/agent/base/1' bzw. 'agent/1' → 'agent/1' (siehe WITH_BASE)
     'place/base/1' bzw. 'place/1'                   → 'place/1'
-    Objekt-IDs ('item/…', '90402/…' = P727), reine Zahlen u. Ä. → None
+    Objekt-IDs ('item/…', '90402/…'; dafür gibt es keine Property mehr), reine Zahlen u. Ä. → None
     """
     if not value:
         return None
@@ -176,6 +194,8 @@ def p7704_problem(value: str) -> str | None:
     v = value.strip()
     if _P7704_OK.match(v):
         n = v.rsplit("/", 1)[-1]
+        if v.startswith("organization/"):
+            return "amerikanische Schreibweise (Format-Constraint verlangt organisation/)"
         if v.startswith("organi") and len(n) >= LEGACY_ORG_ID_MIN_LEN:
             return "veraltete Organisations-ID (CRM)"
         return None
@@ -184,7 +204,8 @@ def p7704_problem(value: str) -> str | None:
     if v.startswith("collections/"):
         return "Portal-Pfad statt ID"
     if re.match(r"^(?:[a-z]{2}/)?item/", v) or re.match(r"^\d+/", v):
-        return "Objekt-ID (gehört zu P727 Europeana ID)"
+        # P727 „Europeana ID“ für Objekte wurde am 29.03.2020 gelöscht („Not a persistent identifier“)
+        return "Europeana-Objekt-ID (dafür gibt es keine Property, P727 wurde 2020 gelöscht)"
     if re.fullmatch(r"\d+", v):
         return "Wert ohne Präfix"
     return "unbekanntes Format"
@@ -202,6 +223,23 @@ def normalize_mure(value: str | None) -> str | None:
 
 
 # ---------------------------------------------------------------------------
+# P13081 DDB institution ID: 32 Zeichen A–Z/0–9 (Format-Constraint ^[A-Z0-9]{32}$, einwertig,
+# eindeutig; Formatter https://www.deutsche-digitale-bibliothek.de/organization/$1; geprüft 28.11.2026).
+# DDB-Objekt-IDs haben dieselbe Form – deshalb werden nur /organization/-URLs aufgelöst.
+# ---------------------------------------------------------------------------
+_DDB_ID_RE = re.compile(r"[A-Z0-9]{32}")
+
+
+def normalize_ddb_institution(value: str | None) -> str | None:
+    """'https://www.deutsche-digitale-bibliothek.de/organization/2232YV…?lang=en' → '2232YV…'."""
+    if not value:
+        return None
+    v = re.sub(r"^https?://(?:www\.)?deutsche-digitale-bibliothek\.de/organization/", "", value.strip(), flags=re.I)
+    v = v.split("?")[0].split("#")[0].strip("/").upper()
+    return v if _DDB_ID_RE.fullmatch(v) else None
+
+
+# ---------------------------------------------------------------------------
 # Generische Schnittstelle
 # ---------------------------------------------------------------------------
 NORMALIZERS = {
@@ -210,6 +248,7 @@ NORMALIZERS = {
     "P227": normalize_gnd,
     "P214": normalize_viaf,
     "P213": normalize_isni,
+    "P13081": normalize_ddb_institution,
 }
 
 PROPERTIES = list(NORMALIZERS)  # Properties des Europeana/DDB-Abgleichs
@@ -238,7 +277,7 @@ def check(prop: str, raw: str) -> Check:
     norm = normalize(prop, raw)
     if prop == "P7704":
         problem = p7704_problem(raw)
-        # gültig, wenn kein Problem vorliegt (auch 'organization/<n>', normalisiert nur für den Vergleich)
+        # gültig, wenn kein Problem vorliegt ('organization/<n>' ist seit 27.11.2026 ein Formatfehler)
         return Check(raw, norm, norm is not None and problem is None, problem)
     if norm is None:
         return Check(raw, None, False, "ungültiges Format")

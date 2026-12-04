@@ -21,6 +21,9 @@ log = logging.getLogger(__name__)
 
 ISIL_API = "https://isil.staatsbibliothek-berlin.de/api/org.jsonld"
 MURE_API = "https://museen-in-oesterreich.at/wp-json/wp/v2/museum"
+# Schweizer ISIL-Verzeichnis (Nationalbibliothek, opendata.swiss, täglich aktualisiert)
+ISIL_CH_CSV = "https://www.isil.nb.admin.ch/opendata/latest.csv"
+ISIL_CH_DATASET = "https://opendata.swiss/de/dataset/schweizer-isil-verzeichnis"
 
 
 @dataclass
@@ -36,6 +39,19 @@ class RegistryRecord:
     lat: float | None = None
     lon: float | None = None
     url: str = ""
+    # Standortadresse (ISIL DE: Feld 032P mit $2 = S), für den Ortsabgleich (glamsync/locations.py)
+    street: str = ""
+    postal_code: str = ""
+    site_city: str = ""
+    state: str = ""
+    ags: str = ""  # amtlicher Gemeindeschlüssel (8 Ziffern) → Wikidata P439
+    parent: str = ""  # ISIL der Haupteinrichtung (Feld 029R $e)
+    # Kontakt der Standortanschrift (ISIL DE: Feld 035B mit $a = S), für glamsync/contacts.py
+    phone_country: str = ""  # $d Landesvorwahl ohne + (49)
+    phone_area: str = ""  # $e Ortsvorwahl ohne 0
+    phone_local: str = ""  # $f Rufnummer, ggf. mit Durchwahl nach '-'
+    email: str = ""  # $k
+    opening_hours: str = ""  # 032P $i (Standort), Freitext
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -64,7 +80,10 @@ def _isil_record(m: dict) -> RegistryRecord | None:
     websites = [d["u"] for d in _subfields(data.get("009Q")) if d.get("u") and d.get("z", "A") == "A"]
     lat = lon = None
     country = ""
-    for d in _subfields(data.get("032P")):
+    addresses = _subfields(data.get("032P"))
+    # Standortadresse ($2 = S) zuerst; daneben gibt es Post- (P), Fernleih- (F) und weitere Anschriften
+    site = next((d for d in addresses if d.get("2") == "S"), None)
+    for d in ([site] if site else []) + addresses:
         country = country or d.get("d", "")
         if "k" in d and "l" in d:
             try:
@@ -72,10 +91,19 @@ def _isil_record(m: dict) -> RegistryRecord | None:
                 break
             except ValueError:
                 pass
+    site = site or {}
+    parent = next((d["e"] for d in _subfields(data.get("029R")) if d.get("e")), "")
+    # Kontakt: Standort (S); daneben Post- (P), Rechnungs- (R) und weitere Angaben (W, z. B. Sekretariat)
+    contact = next((d for d in _subfields(data.get("035B")) if d.get("a") == "S"), {})
     return RegistryRecord(
         source="isil", prop="P791", value=isil, name=m.get("name", "").strip(),
         alt_names=[n for n in names if n], city=m.get("location", ""), country=country,
         websites=websites, lat=lat, lon=lon, url=f"https://w3id.org/isil/{isil}",
+        street=site.get("a", "").strip(), postal_code=site.get("e", "").strip(), site_city=site.get("b", "").strip(),
+        state=site.get("f", "").strip(), ags=site.get("n", "").strip(), parent=normalize_isil(parent) or "",
+        phone_country=contact.get("d", "").strip(), phone_area=contact.get("e", "").strip(),
+        phone_local=contact.get("f", "").strip(), email=contact.get("k", "").strip(),
+        opening_hours=site.get("i", "").strip(),
     )
 
 
@@ -94,6 +122,32 @@ def fetch_isil(client: CachedClient, prefix: str) -> list[RegistryRecord]:
             break
         page += 1
     log.info("ISIL %s: %d Datensätze", prefix, len(records))
+    return records
+
+
+def fetch_isil_ch(client: CachedClient, include_inactive: bool = False) -> list[RegistryRecord]:
+    """Aktive Einträge des Schweizer ISIL-Verzeichnisses (CSV, ~2.500 Zeilen, davon ~1.900 aktiv).
+
+    Die Berliner ISIL-Datenbank führt nur wenige CH-ISIL; die Schweizer Liste ist vollständig und
+    enthält Namen in allen Landessprachen, Ort und Website (keine Koordinaten)."""
+    import csv
+    import io
+
+    resp = client.session.get(ISIL_CH_CSV, timeout=120)
+    resp.raise_for_status()
+    rows = csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig")))
+    records = []
+    for r in rows:
+        isil = normalize_isil(r.get("ISIL"))
+        if not isil or (r.get("Status") != "aktiv" and not include_inactive):
+            continue
+        names = [r.get(k, "").strip() for k in ("Name-DE", "Name-FR", "Name-IT", "Name-RM", "Name-EN")]
+        main = (r.get("Name-Original") or "").strip() or next((n for n in names if n), "")
+        records.append(RegistryRecord(
+            source="isil_ch", prop="P791", value=isil, name=main,
+            alt_names=sorted({n for n in names if n and n != main}), city=(r.get("Ortschaft") or "").strip(),
+            country="CH", websites=[w for w in [(r.get("Webseite") or "").strip()] if w], url=ISIL_CH_DATASET))
+    log.info("ISIL CH (Nationalbibliothek): %d %s", len(records), "Einträge" if include_inactive else "aktive Einträge")
     return records
 
 

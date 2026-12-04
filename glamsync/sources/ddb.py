@@ -13,7 +13,7 @@ import logging
 from .. import config
 from ..http import CachedClient
 from ..models import SourceRecord
-from ..normalize import normalize_gnd, normalize_isil
+from ..normalize import normalize_ddb_institution, normalize_gnd, normalize_isil
 
 log = logging.getLogger(__name__)
 B = config.DDB_API
@@ -66,6 +66,14 @@ def fetch_isils(client: CachedClient, ddb_id: str) -> list[str]:
     return sorted({v for v in (normalize_isil(r) for r in raw if r) if v})
 
 
+def fetch_website(client: CachedClient, ddb_id: str) -> str:
+    """Website der Institution aus /items/{id} (view.cortex-institution.website, sonst provider-uri).
+    Dieselbe Anfrage wie fetch_isils, kommt also nach einem compare-Lauf aus dem Cache."""
+    item = client.get_json(f"{B}/items/{ddb_id}", allow_404=True) or {}
+    web = (((item.get("view") or {}).get("cortex-institution") or {}).get("website") or "").strip()
+    return web or ((item.get("provider-info") or {}).get("provider-uri") or "").strip()
+
+
 def fetch(
     client: CachedClient, sectors: set[str] | None = None, limit: int | None = None
 ) -> list[SourceRecord]:
@@ -80,6 +88,7 @@ def fetch(
         if i % 250 == 0:
             log.info("DDB: ISIL für %d/%d Institutionen abgerufen", i, len(docs))
         gnd = sorted({v for v in (normalize_gnd(x) for x in d.get("variant_id") or []) if v})
+        ddb_id = normalize_ddb_institution(d["id"])
         records.append(
             SourceRecord(
                 source="ddb",
@@ -88,7 +97,8 @@ def fetch(
                 url=f"https://www.deutsche-digitale-bibliothek.de/organization/{d['id']}",
                 country="Germany",
                 sector=d.get("sector_fct"),
-                ids={"P791": fetch_isils(client, d["id"]), "P227": gnd},
+                ids={"P791": fetch_isils(client, d["id"]), "P227": gnd,
+                     "P13081": [ddb_id] if ddb_id else []},
             )
         )
     return records

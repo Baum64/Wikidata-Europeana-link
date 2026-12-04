@@ -1,4 +1,5 @@
 # Laufzeit
 requests>=2.31
+openpyxl>=3.1      # nur für das Kommando einwohner (Gemeindeverzeichnis)
 # Entwicklung / Tests
 pytest>=8

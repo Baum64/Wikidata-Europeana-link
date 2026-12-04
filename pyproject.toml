@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Abgleich von Kulturerbe-Einrichtungen zwischen Europeana, DDB und Wikidata (erzeugt QuickStatements zur manuellen Prüfung)"
 requires-python = ">=3.11"
 license = "Apache-2.0"
-dependencies = ["requests>=2.31"]
+dependencies = ["requests>=2.31", "openpyxl>=3.1"]
 
 [project.urls]
 Repository = "https://github.com/Baum64/Wikidata-Europeana-link"
