@@ -1,4 +1,4 @@
-"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry,export-mnm,labels,enrich,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations} …"""
+"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry,export-mnm,labels,descriptions,enrich,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations} …"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import logging
 import re
 import sys
 
-from . import pipeline
+from . import export, pipeline
 from .http import CachedClient
 from .normalize import PROPERTIES
 
@@ -71,6 +71,11 @@ def main(argv: list[str] | None = None) -> None:
                                       "wikidata: europa (Standard), ein Land (Q183) oder Liste (Q183,Q40)")
     lb.add_argument("--types", default="museum,library,archive", help="nur wikidata")
     lb.add_argument("--rebuild", action="store_true", help="gnd: GND-Tabelle aus dem Dump neu erzeugen")
+
+    de = sub.add_parser("descriptions", help="Deutsche Beschreibungen „<Art> in <Ort>, Deutschland“ für Museen, "
+                                            "Bibliotheken und Archive: fehlende ergänzen, generische schärfen")
+    de.add_argument("--country", default="Q183", choices=["Q183"], help="zunächst nur Q183")
+    de.add_argument("--types", default="museum,library,archive")
 
     en = sub.add_parser("enrich", help="Ergänzungen aus der GND für Items mit P227: P214, P213, P571, P131, P31")
     en.add_argument("--source", required=True, choices=["gnd"])
@@ -151,82 +156,89 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "compare":
         s = pipeline.compare(client, args.country, pipeline.parse_types(args.types), args.limit,
                              args.subclasses, tuple(x.strip() for x in args.sources.split(",")))
-        print(f"Fertig. Siehe out/{s['date']}_summary_{args.country}.md und out/{s['date']}_report_{args.country}.csv")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_summary_{args.country}.md und out/{s['date']}/{s['date']}_report_{args.country}.csv")
     elif args.cmd == "registry" and args.source == "gnd":
         types = pipeline.parse_types(args.types) if args.types else None
         s = pipeline.gnd_compare(client, args.country, types, args.subclasses, args.limit, args.rebuild,
                                  args.include_historical, args.propose_dates)
-        print(f"Fertig. Siehe out/{s['date']}_P227_register_gnd_{s['country']}.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_P227_register_gnd_{s['country']}.md")
         for name in [*s["mnm"], *s["qs"]]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "export-mnm":
         for p, n in pipeline.export_mnm(args.country, args.date, args.include_historical):
             print(f"{p} ({n} Einträge)")
     elif args.cmd == "enrich":
         s = pipeline.gnd_enrich(client, args.country)
-        print(f"{s['items']} Items mit GND; Bericht out/{s['report']}")
+        print(f"{s['items']} Items mit GND; Bericht {export.shown(s['report'])}")
         for (prop, action), n in sorted(s["counts"].items()):
             print(f"  {prop} {action}: {n}")
         print(f"P31-Zuordnung: {s['map']} ({s['map_open']} Oberbegriffe noch nicht freigegeben)")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "labels":
         if args.source == "wikidata":
             s = pipeline.wikidata_labels(client, args.country or "europa", pipeline.parse_types(args.types))
             print(f"{s['items']} Items ohne mul- und en-Label in {s['countries']} Staaten; "
-                  f"Hinweise: {s['notes']} (out/{s['report']})")
+                  f"Hinweise: {s['notes']} ({export.shown(s['report'])})")
             if s["failed"]:
                 print("Nicht abrufbar: " + "; ".join(s["failed"]))
             print("Quellen en: " + (", ".join(f"{k} {v}" for k, v in s["en_sources"].items()) or "keine"))
         else:
             s = pipeline.gnd_labels(client, args.country or "Q183", args.rebuild)
-            print(f"{s['items']} Items mit GND aus der Tabelle; Hinweise: {s['notes']} (out/{s['report']})")
+            print(f"{s['items']} Items mit GND aus der Tabelle; Hinweise: {s['notes']} ({export.shown(s['report'])})")
         for kind, c in s["counts"].items():
             print(f"  {kind}: {c['items']} Items, {c['lines']} Befehle")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "registry":
         types = pipeline.parse_types(args.types) if args.types else None
         s = pipeline.registry_compare(client, args.source, args.country, types, args.subclasses)
-        print(f"Fertig. Siehe out/{s['date']}_{s['prop']}_register_{s['source']}_{s['country']}.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_{s['prop']}_register_{s['source']}_{s['country']}.md")
+    elif args.cmd == "descriptions":
+        s = pipeline.descriptions_compare(client, args.country, pipeline.parse_types(args.types))
+        print(f"{s['items']} Items, {s['kept']} bleiben unverändert: "
+              + ", ".join(f"{k} {v}" for k, v in s["status"].most_common()))
+        print(f"Fertig. Siehe {export.shown(s['summary'])} und {export.shown(s['report'])}")
+        for name in s["files"]:
+            print(export.shown(name))
     elif args.cmd == "locations":
         s = pipeline.locations_compare(client, args.country)
         print(f"{s['items']} Items mit deutscher ISIL: " + ", ".join(f"{k} {v}" for k, v in s["item_status"].items()))
         for prop, c in s["props"].items():
             print(f"  {prop}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items(), key=lambda x: -x[1])))
-        print(f"Fertig. Siehe out/{s['date']}_ort_{s['country']}.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_ort_{s['country']}.md")
     elif args.cmd == "kontakte":
         s = pipeline.contacts_compare(client, args.country)
         print(f"{s['items']} Items mit deutscher ISIL: " + ", ".join(f"{k} {v}" for k, v in s["item_status"].items()))
         for prop, c in s["props"].items():
             print(f"  {prop}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items(), key=lambda x: -x[1])))
-        print(f"Fertig. Siehe out/{s['date']}_kontakte_{s['country']}.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_kontakte_{s['country']}.md")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "dubletten":
         s = pipeline.duplicates_compare(client, args.country)
         print(f"{s['pairs']} Paare: " + ", ".join(f"{k} {v}" for k, v in sorted(s["status"].items(), key=lambda x: -x[1])))
-        print(f"Fertig. Siehe out/{s['date']}_dubletten_{s['country']}.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_dubletten_{s['country']}.md")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "websites":
         s = pipeline.websites_compare(client, args.country, pipeline.parse_types(args.types), args.limit)
         print(f"{s['items']} Items ohne P856 mit Quell-Adresse ({s['urls']} Adressen geprüft): "
               + ", ".join(f"{k} {v}" for k, v in s["status"].items()))
-        print(f"Fertig. Siehe out/{s['date']}_P856_webseiten_{s['country']}.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_P856_webseiten_{s['country']}.md")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "cities":
         s = pipeline.cities_compare(client, args.country, args.city_class, args.subclasses,
                                     args.min_population, args.only_population, args.from_europeana)
-        print(f"Fertig. Siehe out/{s['date']}_P7704_staedte_{s['country']}.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_P7704_staedte_{s['country']}.md")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "persons":
         s = pipeline.persons_compare(client, gnd_search=args.gnd)
-        print(f"Fertig. Siehe out/{s['date']}_personen.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_personen.md")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "einwohner":
         text = " ".join(args.qids)
         if args.file:
@@ -243,12 +255,12 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"{c['qid']} {c['name']}: gefunden {c['n_found']}, vorhanden {c['n_present']}, "
                       f"neu {c['n_new']}, von Hand {c['n_manual']}, Abweichungen {len(c['deviations'])}")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "organisations":
         s = pipeline.organisations_compare(client, candidates=not args.no_candidates)
-        print(f"Fertig. Siehe out/{s['date']}_P7704_organisationen.md")
+        print(f"Fertig. Siehe out/{s['date']}/{s['date']}_P7704_organisationen.md")
         for name in s["files"]:
-            print("out/" + name)
+            print(export.shown(name))
     elif args.cmd == "export-qs":
         for p in pipeline.export_qs(args.property, args.action, args.date, args.country):
             print(p)

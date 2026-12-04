@@ -235,3 +235,14 @@ def test_output_names_date_first(tmp_path):
     assert export.out_path(D, "report", ".csv", out_dir=tmp_path).name == f"{D}_report.csv"
     [p] = export.write_qs_groups([["Q1\tP856\t\"https://x.de/\""]], "P856", "Q183", "neu", D, tmp_path)
     assert p.name == f"{D}_P856_Q183_neu_part01.txt"
+
+
+def test_outputs_in_dated_subfolder(tmp_path):
+    from glamsync import export
+
+    path = export.out_path(D, "report", ".csv", out_dir=tmp_path)
+    assert path.parent == tmp_path / D and path.parent.is_dir()
+    path.write_text("x")
+    (tmp_path / "2026-01-01_report.csv").write_text("x")  # ältere, lose Datei
+    assert [p.name for p in export.find("????-??-??_report.csv", tmp_path)] == ["2026-01-01_report.csv", path.name]
+    assert export.shown(path.name) == f"out/{D}/{path.name}"

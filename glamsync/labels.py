@@ -8,6 +8,9 @@ als QID. Vorgeschlagen werden nur vorhandene Namen, nie eigene Übersetzungen:
         dazu Regionalsprachen, siehe REGIONAL). Mehrere verschiedene Namen in Landessprachen
         (Belgien nl/fr) → nur Hinweis. Nichtlateinische Schrift zählt nur, wenn es keinen
         lateinischen Namen gibt, und dann nur als Hinweis (mul hilft lateinisch Lesenden wenig).
+        Klammern: Eine deutsche Orts-Klammer am Ende wird aufgelöst („Feuerwehrmuseum (Bamberg)“ →
+        „Feuerwehrmuseum Bamberg“); gehört die Klammer zum Ortsnamen („… Falkenberg (Elster)“),
+        bleibt der Name. Alle anderen Namen mit Klammern kommen auskommentiert in eine Prüfdatei.
   Len   der offizielle englische Name (P1448, Sprache en), sonst der englische Name der
         verknüpften Europeana-Organisation (nur, wenn Europeana auch einen Namen in der
         Landessprache führt oder der Name schon englischer Alias ist). Nicht, wenn er nur eine
@@ -97,6 +100,38 @@ class LabelProposal:
     en: str = ""
     en_source: str = ""  # P1448 | europeana
     note: str = ""
+    held: str = ""  # mul-Wert, der erst von Hand zu prüfen ist (Klammer)
+
+
+_PAREN_TAIL = re.compile(r"\s*\(([^()]*)\)\s*$")
+
+
+def resolve_parentheses(proposals: list[LabelProposal], place_names: dict[str, set[str]]) -> None:
+    """mul-Werte mit Klammern: deutsche Orts-Klammern auflösen, sonst zur Handprüfung (`held`).
+    place_names: QID → deutsche/mul-Namen der Orte des Items."""
+    for p in proposals:
+        if "(" not in p.mul:
+            continue
+        names = set(place_names.get(p.qid, ()))
+        # „Falkenberg/Elster“ und „Falkenberg (Elster)“ sind derselbe Ort
+        names |= {f"{a} ({b})" for a, _, b in (n.partition("/") for n in names) if b}
+        if any("(" in n and p.mul.casefold().endswith(n.casefold()) for n in names):
+            continue  # Klammer ist Teil des Ortsnamens
+        german = any(_base(lang) == "de" and _clean(v) == p.mul for lang, v in p.labels_now.items())
+        m = _PAREN_TAIL.search(p.mul)
+        if german and m:
+            base, inner = p.mul[: m.start()].strip(), m.group(1).strip()
+            known = {x.casefold() for n in names for x in (n, _PAREN_TAIL.sub("", n).strip())}
+            if base and "(" not in base and inner.casefold() in known:
+                p.mul = base if f" {inner.casefold()}" in f" {base.casefold()}" else f"{base} {inner}"
+                continue
+        p.held, p.mul = p.mul, ""
+        p.note = "; ".join(x for x in (p.note, "Klammer im Namen – mul von Hand prüfen") if x)
+
+
+def held_commands(proposals: list[LabelProposal]) -> list[list[str]]:
+    """Auskommentierte Lmul-Befehle der Handprüfung, darüber eine Beschreibungszeile „## …“."""
+    return [[f"## „{p.held}“ – Klammer im Namen", f'#{p.qid}\tLmul\t"{p.held}"'] for p in proposals if p.held]
 
 
 def _native(labels: dict[str, str], langs: set[str]) -> tuple[str, list[str]]:

@@ -1,6 +1,6 @@
 """mul-/en-Labels für Museen, Bibliotheken und Archive ohne mul- und en-Label, ohne Netz."""
 
-from glamsync.labels import country_langs, label_commands, label_proposals
+from glamsync.labels import country_langs, held_commands, label_commands, label_proposals, resolve_parentheses
 from glamsync.orgs import Org
 
 OFFICIAL = {"Q183": {"de"}, "Q31": {"nl", "fr", "de"}, "Q41": {"el"}, "Q403": {"sr"}, "Q20": {"no", "nb", "nn"},
@@ -115,3 +115,28 @@ def test_defective_labels_held_back():
         assert p.mul == "" and why in p.note, v
     assert one({"pl": "Muzeum Kultury Ludowej w\u00a0Węgorzewie"}, "Q36").mul == "Muzeum Kultury Ludowej w Węgorzewie"
     assert one({"de": "Danielsberg Medi@thek"}).mul == "Danielsberg Medi@thek"
+
+
+def test_parentheses_german_place_is_resolved():
+    p = one({"de": "Feuerwehrmuseum (Bamberg)"})
+    resolve_parentheses([p], {"Q1": {"Bamberg"}})
+    assert (p.mul, p.held) == ("Feuerwehrmuseum Bamberg", "")
+    p = one({"de": "Forum in Dortmund (Dortmund)"})
+    resolve_parentheses([p], {"Q1": {"Dortmund"}})
+    assert p.mul == "Forum in Dortmund"
+
+
+def test_parentheses_part_of_place_name_stay():
+    p = one({"de": "Eisenbahnmuseum Falkenberg (Elster)"})
+    resolve_parentheses([p], {"Q1": {"Falkenberg/Elster"}})
+    assert p.mul == "Eisenbahnmuseum Falkenberg (Elster)"
+
+
+def test_parentheses_otherwise_held():
+    for labels, country in (({"de": "SteinZeiten (Museum)"}, "Q183"), ({"it": "Museo d'arte sacra (Castellabate)"}, "Q38"),
+                            ({"de": "Archiv (alt) Bamberg"}, "Q183")):
+        p = one(labels, country)
+        resolve_parentheses([p], {"Q1": {"Bamberg", "Castellabate"}})
+        assert p.mul == "" and p.held == next(iter(labels.values())) and "von Hand" in p.note
+        assert label_commands([p], "Lmul") == []
+        assert held_commands([p])[0][1].startswith('#Q1\tLmul\t"')

@@ -290,8 +290,8 @@ def test_export_qs_writes_pruefen_separately(tmp_path, monkeypatch):
         {"date": "2026-11-28", "country": "Q183", "matches": matches, "wikidata_findings": []}), encoding="utf-8")
     monkeypatch.setattr(config, "OUT_DIR", tmp_path)
     pipeline.export_qs("P13081", "new", "2026-11-28", "Q183")
-    neu = (tmp_path / "2026-11-28_P13081_Q183_neu_part01.txt").read_text(encoding="utf-8").splitlines()
-    pruefen = (tmp_path / "2026-11-28_P13081_Q183_pruefen_part01.txt").read_text(encoding="utf-8").splitlines()
+    neu = (tmp_path / "2026-11-28" / "2026-11-28_P13081_Q183_neu_part01.txt").read_text(encoding="utf-8").splitlines()
+    pruefen = (tmp_path / "2026-11-28" / "2026-11-28_P13081_Q183_pruefen_part01.txt").read_text(encoding="utf-8").splitlines()
     assert neu == [f'Q1|P13081|"{"A" * 32}"|S248|Q621630|S813|+2026-11-28T00:00:00Z/11']
     assert [l[:4] for l in pruefen] == ["## C", "#Q3|", "## B", "#Q2|"]  # höchste Ähnlichkeit zuerst
     assert "„Archiv B“ ↔ Q2 „Bibliothek B“ – über GND; kein Name gleich (Ähnlichkeit 0.40)" in pruefen[2]

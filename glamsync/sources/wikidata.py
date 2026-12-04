@@ -530,6 +530,70 @@ SELECT ?item ?n WHERE {{ VALUES ?item {{ {" ".join(f"wd:{q}" for q in chunk)} }}
                 log.info("Bezeichnungen: %d/%d Items", min(i * batch, len(qids)), len(qids))
         return out
 
+    def entities(self, qids: Iterable[str], props: Iterable[str], languages: str = "de|mul",
+                 batch: int = 50) -> dict[str, dict]:
+        """Über die Wikidata-API (aktuell): QID → {labels, descriptions: {sprache: text},
+        claims: {P: [wert]}}. Je Property nur die besten Ränge, ohne beendete Aussagen
+        (Qualifikator P582). Gecacht wird nur diese kompakte Form. Wartet bei Drosselung."""
+        props = sorted(set(props))
+
+        def slim(d: dict) -> dict:
+            if "error" in d:
+                raise ValueError(f"Wikidata-API: {d['error'].get('code')}")
+            out = {}
+            for q, e in d.get("entities", {}).items():
+                if "missing" in e:
+                    continue
+                claims = {}
+                for p in props:
+                    sts = [s for s in e.get("claims", {}).get(p, []) if s.get("rank") != "deprecated"]
+                    if any(s.get("rank") == "preferred" for s in sts):
+                        sts = [s for s in sts if s.get("rank") == "preferred"]
+                    values = []
+                    for s in sts:
+                        v = s["mainsnak"].get("datavalue", {}).get("value")
+                        if isinstance(v, dict):
+                            v = v.get("id") or v.get("time") or v.get("text")
+                        # P582 „kein Wert“ heißt: gilt noch
+                        ended = any(x.get("snaktype") != "novalue" for x in s.get("qualifiers", {}).get("P582", []))
+                        if v and not ended:
+                            values.append(v)
+                    if values:
+                        claims[p] = values
+                out[q] = {"labels": {k: x["value"] for k, x in e.get("labels", {}).items()},
+                          "descriptions": {k: x["value"] for k, x in e.get("descriptions", {}).items()},
+                          "claims": claims}
+            return out
+
+        out: dict[str, dict] = {}
+        qids = sorted(set(qids))
+        for i, chunk in enumerate(_chunks(qids, batch), 1):
+            params = {"action": "wbgetentities", "ids": "|".join(chunk), "format": "json",
+                      "props": "labels|descriptions|claims", "languages": languages}
+            for attempt in range(PATIENT_RETRIES + 1):
+                try:
+                    out.update(self.client.get_json(config.WIKIDATA_API, params=params, transform=slim,
+                                                    cache_tag="slim2:" + ",".join(props)))
+                    break
+                except SkippedRequest as exc:
+                    if attempt == PATIENT_RETRIES:
+                        raise
+                    pause = min(max(exc.delay, 30.0), PATIENT_MAX_SLEEP)
+                    log.warning("%s – warte %g s (%d/%d)", exc, pause, attempt + 1, PATIENT_RETRIES)
+                    time.sleep(pause)
+            if i % 40 == 0:
+                log.info("Items über die API: %d/%d", min(i * batch, len(qids)), len(qids))
+        return out
+
+    def labels_of(self, qids: Iterable[str], lang: str = "de", batch: int = 300) -> dict[str, str]:
+        """QID → Label in einer Sprache."""
+        out: dict[str, str] = {}
+        for chunk in _chunks(sorted(set(qids)), batch):
+            rows = self.query(f"""
+SELECT ?i ?l WHERE {{ VALUES ?i {{ {" ".join(f"wd:{q}" for q in chunk)} }} ?i rdfs:label ?l FILTER(LANG(?l) = {_lit(lang)}) }}""")
+            out.update({_strip(r["i"]): r["l"] for r in rows})
+        return out
+
     def country_and_classes(self, qids: Iterable[str], batch: int = 300) -> dict[str, tuple[set[str], set[str]]]:
         """QID → (P17, P31) für nicht aufgelöste Items (ohne P576)."""
         out: dict[str, tuple[set[str], set[str]]] = {}

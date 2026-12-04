@@ -192,7 +192,6 @@ def compare(client: CachedClient, country: str, types: list[str], limit: int | N
         log.info("Namensprüfung %s: %d von %d neuen Werten zur Handprüfung", "/".join(NAME_CHECK_PROPS), n, len(checked))
 
     # 6. Ausgabe
-    out = config.OUT_DIR
     match_rows = []
     for m in matches:
         r = m.record
@@ -273,11 +272,12 @@ def export_qs(prop: str, action: str, date: str | None = None, country: str = "Q
     (Status name_pruefen) auskommentiert in <datum>_<P>_<land>_pruefen_partNN.txt."""
     requested = date
     date = date or export.today()
-    path = export.out_path(date, f"results_{country}", ".json")
-    if not path.is_file():
-        candidates = sorted(config.OUT_DIR.glob(f"????-??-??_results_{country}.json"))
+    exact = export.find(f"{date}_results_{country}.json")
+    path = exact[-1] if exact else None
+    if path is None:
+        candidates = export.find(f"????-??-??_results_{country}.json")
         if not candidates:  # ältere Läufe (bis 28.11.2026) ohne Land im Namen
-            candidates = [p for p in sorted(config.OUT_DIR.glob("????-??-??_results.json"))
+            candidates = [p for p in export.find("????-??-??_results.json")
                           if (not requested or p.name.startswith(requested))
                           and json.loads(p.read_text(encoding="utf-8")).get("country") == country][-1:]
         if not candidates:
@@ -382,8 +382,7 @@ def registry_compare(client: CachedClient, source: str, country: str, types: lis
     items.update(wd.fetch_items(outside - set(items)))
 
     # 4. Ausgabe
-    out = config.OUT_DIR
-    out.mkdir(parents=True, exist_ok=True)
+    out = export.day_dir(date)
     stem = export.out_path(date, f"register_{source}_{country}", "", prop).name
     export.write_registry_report(matches, items, out / f"{stem}.csv")
     export.write_registry_cleanup(cleanup, items, prop, out / f"{stem}_bereinigung.csv")
@@ -517,7 +516,6 @@ def cities_compare(client: CachedClient, country: str = "europa", city_class: st
     if only_population:
         tag_country += f"_ab{min_population // 1000}k"
     tag = f"staedte_{tag_country}"
-    out = config.OUT_DIR
     files = []
     regular = [f for f in findings + wd_findings if f.status != P.OHNE_OBJEKTE]
     for action in ("new", "fix", "delete"):
@@ -722,7 +720,6 @@ SELECT ?item WHERE { ?item wdt:P7704 ?v . FILTER(STRSTARTS(?v, "{prefix}")) FILT
             f.note += "; korrekter Wert bereits vorhanden – nur löschen"
 
     # 10. Ausgabe
-    out = config.OUT_DIR
     files = []
     files += export.write_qs([f for f in findings if f.status != P.OHNE_OBJEKTE], "P7704", "new", date,
                              tag="personen")
@@ -786,16 +783,16 @@ def population_compare(client: CachedClient, qids: list[str], tag: str = "", min
     date = export.today()
     stem = "_".join(x for x in ("einwohner", tag) if x)
     for old in [f for label in ("entwurf", "geschlecht_entwurf", "namenszuordnung_entwurf")
-                for f in config.OUT_DIR.glob(f"{export.qs_stem(date, 'P1082', stem, label)}_part*{export.QS_EXT}")]:
+                for f in export.find(f"{export.qs_stem(date, 'P1082', stem, label)}_part*{export.QS_EXT}")]:
         if any(line.startswith("Q") for line in old.read_text(encoding="utf-8").splitlines()):
-            raise SystemExit(f"out/{old.name} enthält freigegebene Zeilen und würde überschrieben – "
+            raise SystemExit(f"{export.shown(old.name)} enthält freigegebene Zeilen und würde überschrieben – "
                              "mit --name einen anderen Dateinamen wählen oder die Datei verschieben.")
     editions = {}
     for r in wd.query('SELECT ?item ?l WHERE { ?item wdt:P123 wd:Q764739 ; rdfs:label ?l . '
                       'FILTER(LANG(?l)="de" && REGEX(?l, "^Gemeindeverzeichnis [0-9]{4}$")) }'):
         editions[int(r["l"][-4:])] = r["item"].rsplit("/", 1)[1]
     log.info("Items für Gemeindeverzeichnis-Ausgaben: %d", len(editions))
-    released = P.released_lines(config.OUT_DIR.glob(f"*_P1082_einwohner*_frei_part*{export.QS_EXT}"))
+    released = P.released_lines(export.find(f"*_P1082_einwohner*_frei_part*{export.QS_EXT}"))
     germany = P.Germany(client.session, refresh=not client.use_cache, editions=editions)
     austria = P.Austria(client.session, refresh=not client.use_cache)
 
@@ -874,7 +871,6 @@ def population_compare(client: CachedClient, qids: list[str], tag: str = "", min
                                       for v, s, h in res.review if h.startswith("Abweichung")],
                        "notes": notes})
 
-    config.OUT_DIR.mkdir(parents=True, exist_ok=True)
     files = []
     if groups:
         intro = "# P1082 Einwohnerzahlen – Entwürfe. Freigeben: das # direkt vor der QID löschen."
@@ -1191,8 +1187,7 @@ def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | 
     items.update(wd.fetch_items(outside))
 
     # 6. Ausgabe
-    out = config.OUT_DIR
-    out.mkdir(parents=True, exist_ok=True)
+    out = export.day_dir(date)
     stem = export.out_path(date, f"register_gnd_{country}", "", "P227").name
     export.write_gnd_report(matches, items, out / f"{stem}.csv", annotations)
     export.write_gnd_format(fmt_findings, items, out / f"{stem}_formatfehler.csv")
@@ -1277,7 +1272,6 @@ def gnd_labels(client: CachedClient, country: str = "Q183", rebuild: bool = Fals
     log.info("GND-Bezeichnungen: %d Items mit P227 aus %d Einrichtungen", len(terms), len(bodies))
     proposals = g.term_proposals(terms, bodies)
 
-    out = config.OUT_DIR
     tag = f"gnd_{country}"
     report = export.out_path(date, f"bezeichnungen_{tag}", ".csv")
     export.write_terms_report(proposals, report)
@@ -1301,6 +1295,7 @@ def wikidata_labels(client: CachedClient, country: str = "europa", types: list[s
     """
     from collections import defaultdict
 
+    from . import descriptions as D
     from . import labels as L
     from . import orgs as O
 
@@ -1355,8 +1350,14 @@ def wikidata_labels(client: CachedClient, country: str = "europa", types: list[s
 
     proposals = L.label_proposals(items, official, linked)
 
-    # 4. Ausgabe
-    out = config.OUT_DIR
+    # 4. Namen mit Klammern: Ortsnamen der Items laden, deutsche Orts-Klammern auflösen
+    bracketed = {p.qid for p in proposals if "(" in p.mul}
+    if bracketed:
+        ents = wd.entities(bracketed, D.ITEM_PROPS)
+        places = _place_chain(wd, ents)
+        L.resolve_parentheses(proposals, {q: D.chain_names(t, places) for q, t in ents.items()})
+
+    # 5. Ausgabe
     report = export.out_path(date, f"bezeichnungen_{tag}", ".csv")
     export.write_label_report(proposals, report, countries)
     files, counts = [], {}
@@ -1364,9 +1365,85 @@ def wikidata_labels(client: CachedClient, country: str = "europa", types: list[s
         groups = L.label_commands(proposals, kind)
         counts[kind] = {"items": len(groups), "lines": sum(len(x) for x in groups)}
         files += export.write_qs_groups(groups, kind, tag, "neu", date)
+    held = L.held_commands(proposals)
+    counts["Lmul pruefen (auskommentiert)"] = {"items": len(held), "lines": len(held)}
+    files += export.write_qs_groups(held, "Lmul", tag, "pruefen", date)
     return {"date": date, "items": len(items), "countries": len(countries), "failed": failed,
             "counts": counts, "notes": sum(bool(p.note) for p in proposals), "report": report.name,
             "files": [p.name for p in files], "en_sources": Counter(p.en_source for p in proposals if p.en)}
+
+
+# --- Deutsche Beschreibungen „<Art> in <Ort>, Deutschland“ --------------------------------
+def _place_chain(wd: Wikidata, items: dict[str, dict], extra: set[str] = frozenset()) -> dict[str, dict]:
+    """Orte der Items samt übergeordneten Einheiten bis zur Gemeinde."""
+    from . import descriptions as D
+
+    places: dict[str, dict] = {}
+    for _ in range(D.PLACE_DEPTH):
+        todo = D.missing_places(items, places, extra)
+        if not todo:
+            break
+        got = wd.entities(todo, D.PLACE_PROPS)
+        places.update({q: got.get(q, {"labels": {}, "descriptions": {}, "claims": {}}) for q in todo})
+        log.info("Orte: %d geladen", len(places))
+    return places
+
+
+def descriptions_compare(client: CachedClient, country: str = "Q183", types: list[str] | None = None) -> dict:
+    """Deutsche Beschreibungen für Museen, Bibliotheken und Archive: fehlende ergänzen, nur
+    generische um den Ort schärfen (siehe glamsync/descriptions.py). Liest live, schreibt nur Dateien.
+    """
+    from . import descriptions as D
+
+    wd = Wikidata(client, patient=True)
+    date = export.today()
+    types = types or list(TYPES)
+
+    # 1. Pool und Items
+    pool: set[str] = set()
+    for t in types:
+        found = wd.base_set(country, TYPES[t], subclasses=True)
+        log.info("Wikidata %s/%s: %d Items", country, t, len(found))
+        pool |= set(found)
+    items = wd.entities(pool, D.ITEM_PROPS, languages="de|mul|en")
+    # Gegenprobe: Gemeinde laut ISIL-Verzeichnis
+    sites = _isil_sites(client)
+    holders, isils_of = _isil_items(wd)
+    register = D.isil_places({q: v for q, v in isils_of.items() if q in items}, holders, sites, *_ags_index(wd))
+    log.info("ISIL-Abgleich: %d Items mit Gemeinde laut Verzeichnis", len(register))
+    places = _place_chain(wd, items, {m for seats in register.values() for m in seats})
+
+    # 2. Klassen: deutsches Label, Gattung, Bauwerk
+    p31 = {c for t in items.values() for c in t["claims"].get("P31", [])}
+    names = wd.labels_of(p31, "de")
+    classes = {c: D.ClassInfo(names.get(c, "")) for c in p31}
+    for root, kind in D.ROOTS.items():
+        for c in wd.subclasses_of(p31, root):
+            classes[c].roots.add(kind)
+    for c in wd.subclasses_of(p31, D.STRUCTURE):
+        classes[c].structure = True
+
+    proposals = D.description_proposals(items, places, classes, country, register)
+
+    # 3. Ausgabe
+    report = export.out_path(date, f"beschreibungen_{country}", ".csv", prop="Dde")
+    export.write_description_report(proposals, report)
+    files, counts = [], {}
+    for status in ("neu", "schaerfen", "bundesland", "pruefen"):
+        groups = D.description_commands(proposals, status)
+        counts[status] = len(groups)
+        files += export.write_qs_groups(groups, "Dde", country, status, date)
+    summary = {"date": date, "country": country, "items": len(items), "counts": counts,
+               "status": Counter(p.status for p in proposals),
+               "kept": len(items) - len(proposals),
+               "isil": Counter(p.isil_check for p in proposals if p.new),
+               "unmapped": Counter(names.get(c, c) + f" ({c})" for p in proposals if p.status == "kein_typ"
+                                   for c in items[p.qid]["claims"].get("P31", [])),
+               "report": report.name, "files": [p.name for p in files]}
+    md = export.out_path(date, f"beschreibungen_{country}", ".md", prop="Dde")
+    export.write_description_summary(summary, proposals, md)
+    summary["summary"] = md.name
+    return summary
 
 
 # --- Anreicherung aus der GND (P214, P213, P571, P131, P31) -----------------------------
@@ -1494,7 +1571,6 @@ def gnd_enrich(client: CachedClient, country: str = "Q183") -> dict:
              sum(x.action == "loeschen" for x in props), sum(x.action == "qualifizieren" for x in props))
 
     # 8. Ausgabe
-    out = config.OUT_DIR
     tag = f"gnd_{country}"
     files = []
     for prop, label in (("P214", "neu"), ("P213", "neu"), ("P571", "neu"), ("P131", "neu"), ("P31", "ersetzen")):
@@ -1663,8 +1739,7 @@ def websites_compare(client: CachedClient, country: str = "Q183", types: list[st
     collisions = W.resolve_collisions(proposals)
 
     # 7. Ausgabe
-    out = config.OUT_DIR
-    out.mkdir(parents=True, exist_ok=True)
+    out = export.day_dir(date)
     files = []
     for status in (W.NEU, W.PRUEFEN):
         groups = [W.commands(p, date) for p in proposals if p.status == status]
@@ -1720,34 +1795,26 @@ def _virtual_classes(wd: Wikidata, ents: dict[str, dict]) -> set[str]:
     return virtual
 
 
-def locations_compare(client: CachedClient, country: str = "Q183") -> dict:
-    """Prüft und ergänzt Koordinaten, Gemeinde, Adresse und PLZ für Items mit deutscher ISIL
-    (siehe glamsync/locations.py). Schreibt nur Dateien."""
-    from collections import defaultdict
-
+def _isil_sites(client: CachedClient) -> dict:
+    """ISIL → Standort laut deutschem ISIL-Verzeichnis."""
     from . import locations as L
-    from .orgs import names_match
     from .sources import registry as reg_src
 
-    if country != "Q183":
-        raise SystemExit("locations: zunächst nur Q183 (Koordinaten und AGS nur im deutschen ISIL-Verzeichnis).")
-    wd = Wikidata(client, patient=True)
-    date = export.today()
-
-    # 1. Register: Standorte je ISIL
     sites = {r.value.upper(): L.site_from_record(r) for r in reg_src.fetch_isil(client, "DE")}
     log.info("ISIL DE: %d Einträge, %d mit Koordinaten, %d mit AGS", len(sites),
              sum(s.lat is not None for s in sites.values()), sum(bool(s.ags) for s in sites.values()))
+    return sites
 
-    # 2. Items mit deutscher ISIL, Aussagen live über die API
-    holders, isils_of = _isil_items(wd)
-    log.info("Wikidata: %d Items mit deutscher ISIL – lade Aussagen über die API", len(isils_of))
-    ents = wd.entity_claims(isils_of, (*L.PROPS, "P159", "P31"))
-    virtual = _virtual_classes(wd, ents)
 
-    # 3. Gemeinden: AGS (P439) → Item, Name je Bundesland
+def _ags_index(wd: Wikidata) -> tuple[dict, dict, dict[str, str]]:
+    """Gemeinden: (AGS → [(QID, aufgelöst)], (Länderschlüssel, Name) → QIDs bestehender, QID → Name)."""
+    from collections import defaultdict
+
+    from . import locations as L
+
     ags_map: dict[str, list[tuple[str, bool]]] = defaultdict(list)
     name_index: dict[tuple[str, str], set[str]] = defaultdict(set)
+    names: dict[str, str] = {}
     for r in wd.query("""
 SELECT ?item ?ags ?label (BOUND(?end) AS ?gone) WHERE {
   ?item wdt:P439 ?ags .
@@ -1757,9 +1824,38 @@ SELECT ?item ?ags ?label (BOUND(?end) AS ?gone) WHERE {
         q, ags, gone = r["item"].rsplit("/", 1)[-1], r["ags"].strip(), r.get("gone") == "true"
         if (q, gone) not in ags_map[ags]:
             ags_map[ags].append((q, gone))
-        if not gone and r.get("label") and re.fullmatch(r"\d{8}", ags):
-            name_index[(ags[:2], L.norm_place(r["label"]))].add(q)
+        if r.get("label"):
+            names[q] = r["label"]
+            if not gone and re.fullmatch(r"\d{8}", ags):
+                name_index[(ags[:2], L.norm_place(r["label"]))].add(q)
     log.info("Gemeinden mit AGS: %d", len(ags_map))
+    return ags_map, name_index, names
+
+
+def locations_compare(client: CachedClient, country: str = "Q183") -> dict:
+    """Prüft und ergänzt Koordinaten, Gemeinde, Adresse und PLZ für Items mit deutscher ISIL
+    (siehe glamsync/locations.py). Schreibt nur Dateien."""
+    from collections import defaultdict
+
+    from . import locations as L
+    from .orgs import names_match
+
+    if country != "Q183":
+        raise SystemExit("locations: zunächst nur Q183 (Koordinaten und AGS nur im deutschen ISIL-Verzeichnis).")
+    wd = Wikidata(client, patient=True)
+    date = export.today()
+
+    # 1. Register: Standorte je ISIL
+    sites = _isil_sites(client)
+
+    # 2. Items mit deutscher ISIL, Aussagen live über die API
+    holders, isils_of = _isil_items(wd)
+    log.info("Wikidata: %d Items mit deutscher ISIL – lade Aussagen über die API", len(isils_of))
+    ents = wd.entity_claims(isils_of, (*L.PROPS, "P159", "P31"))
+    virtual = _virtual_classes(wd, ents)
+
+    # 3. Gemeinden: AGS (P439) → Item, Name je Bundesland
+    ags_map, name_index, _ = _ags_index(wd)
 
     # 4. Standort je Item bestimmen
     decided: dict[str, tuple[str, object, str]] = {}  # QID → (Item-Status, Site | None, Hinweis)
@@ -2066,7 +2162,7 @@ def duplicates_compare(client: CachedClient, country: str = "Q183") -> dict:
     prefix = DUPLICATE_PREFIX[country]
 
     # 1. Hinweise aus dem compare-Bericht
-    reports = sorted(config.OUT_DIR.glob(f"????-??-??_report_{country}.csv"))
+    reports = export.find(f"????-??-??_report_{country}.csv")
     rows = []
     if reports:
         with reports[-1].open(encoding="utf-8") as fh:

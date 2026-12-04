@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import logging
+import random
 from collections import Counter
 from pathlib import Path
 
@@ -27,17 +28,36 @@ def today() -> str:
 
 
 # --- Dateinamen in out/ -----------------------------------------------------------------
-# Datum vorn, danach die Property (bei QuickStatements immer, bei Berichten, die zu genau einer
-# Property gehören), dann der Rest: So stehen die Dateien eines Laufs und einer Property im
-# Ordner beieinander. QuickStatements: <datum>_<P>_<…>_partNN.txt, Berichte: <datum>_[<P>_]<name>.<ext>
+# Je Tag ein Unterordner out/<datum>/. Im Dateinamen steht das Datum vorn, danach die Property (bei
+# QuickStatements immer, bei Berichten, die zu genau einer Property gehören), dann der Rest: So stehen
+# die Dateien eines Laufs und einer Property beieinander. QuickStatements: <datum>_<P>_<…>_partNN.txt,
+# Berichte: <datum>_[<P>_]<name>.<ext>
 def qs_stem(date: str, prop: str, *parts: str) -> str:
     """Stamm einer QS-Datei ohne _partNN.txt, z. B. 2026-11-28_P856_Q183_neu."""
     return "_".join([date, prop, *[x for x in parts if x]])
 
 
+def day_dir(date: str, out_dir: Path | None = None) -> Path:
+    """Ordner out/<datum>/ für alle Ausgaben eines Tages (wird angelegt)."""
+    d = (out_dir or config.OUT_DIR) / date
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def out_path(date: str, name: str, ext: str, prop: str = "", out_dir: Path | None = None) -> Path:
-    """Berichtsdatei <datum>_[<P>_]<name><ext> in out/, z. B. 2026-11-28_P856_webseiten_Q183.csv."""
-    return (out_dir or config.OUT_DIR) / ("_".join(x for x in (date, prop, name) if x) + ext)
+    """Berichtsdatei out/<datum>/<datum>_[<P>_]<name><ext>, z. B. …/2026-11-28_P856_webseiten_Q183.csv."""
+    return day_dir(date, out_dir) / ("_".join(x for x in (date, prop, name) if x) + ext)
+
+
+def find(pattern: str, out_dir: Path | None = None) -> list[Path]:
+    """Vorhandene Ausgaben aller Tage (auch lose in out/), nach Dateinamen und damit Datum sortiert."""
+    base = out_dir or config.OUT_DIR
+    return sorted([*base.glob(pattern), *base.glob(f"????-??-??/{pattern}")], key=lambda p: p.name)
+
+
+def shown(name: str) -> str:
+    """Pfad einer Ausgabedatei zum Anzeigen: out/<datum>/<name>."""
+    return f"out/{name[:10]}/{name}"
 
 
 def _qs_string(v: str) -> str:
@@ -118,8 +138,7 @@ def write_qs(findings: list[Finding], prop: str, action: str, date: str | None =
     `label` ersetzt die Aktionsbezeichnung (z. B. 'loeschen_pruefen').
     """
     date = date or today()
-    out_dir = out_dir or config.OUT_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = day_dir(date, out_dir)
     label = label or ACTION_LABELS[action]
     stem = qs_stem(date, prop, tag, label)
     for old in out_dir.glob(f"{stem}_part*{QS_EXT}"):
@@ -225,7 +244,7 @@ def write_registry_qs(matches, prop: str, source: str, country: str, date: str,
     """Starke Kandidaten (Name + Website gleich) → eigene Kandidaten-Dateien zur Handprüfung."""
     from .registry import STARK
 
-    out_dir = out_dir or config.OUT_DIR
+    out_dir = day_dir(date, out_dir)
     stem = qs_stem(date, prop, "kandidaten", country)
     for old in out_dir.glob(f"{stem}_part*{QS_EXT}"):
         old.unlink()
@@ -285,7 +304,7 @@ def write_registry_cleanup(cleanup, items, prop: str, path: Path) -> None:
 
 def write_registry_delete_qs(cleanup, prop: str, country: str, date: str, out_dir: Path | None = None) -> list[Path]:
     """Löschvorschläge: ungültige Werte → …_loeschen_…, im Register fehlende Werte → …_loeschen_pruefen_…"""
-    out_dir = out_dir or config.OUT_DIR
+    out_dir = day_dir(date, out_dir)
     paths = []
     for kind, label in (("ungueltig", "loeschen"), ("nicht_im_register", "loeschen_pruefen")):
         stem = qs_stem(date, prop, label, country)
@@ -484,8 +503,6 @@ MNM_COLUMNS = ["id", "name", "description", "url", "type"]
 
 def write_mnm(rows: dict, date: str, out_dir: Path | None = None, lands=None) -> list[tuple[Path, int]]:
     """<datum>_P227_mnm_gnd_<typ>_<land>.csv mit Kopfzeile id,name,description,url,type (Mix'n'match-Import)."""
-    out_dir = out_dir or config.OUT_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
     # Nur eigene Dateien (je Typ) ersetzen; selbst zusammengestellte Dateien bleiben stehen
     for land in lands or {k[1] for k in rows}:
         for typ in GND_TYPE_NAMES:
@@ -574,9 +591,8 @@ TERM_KINDS = {"Lde": "Label", "Dde": "Beschreibung", "Ade": "Alias"}
 
 def write_qs_groups(groups: list[list[str]], prop: str, tag: str, label: str, date: str,
                     out_dir: Path | None = None) -> list[Path]:
-    """Fertige Befehlsgruppen als <datum>_<prop>_<tag>_<label>_partNN.txt (je ≤ BLOCK_SIZE Zeilen)."""
-    out_dir = out_dir or config.OUT_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
+    """Fertige Befehlsgruppen als <datum>/<datum>_<prop>_<tag>_<label>_partNN.txt (je ≤ BLOCK_SIZE Zeilen)."""
+    out_dir = day_dir(date, out_dir)
     stem = qs_stem(date, prop, tag, label)
     for old in out_dir.glob(f"{stem}_part*{QS_EXT}"):
         old.unlink()
@@ -607,11 +623,62 @@ def write_label_report(proposals, path: Path, country_names: dict[str, str] | No
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, delimiter=";")
-        w.writerow(["qid", "land", "labels_wikidata", "mul_neu", "en_neu", "en_quelle", "europeana", "hinweis"])
+        w.writerow(["qid", "land", "labels_wikidata", "mul_neu", "mul_pruefen", "en_neu", "en_quelle",
+                    "europeana", "hinweis"])
         for p in proposals:
             w.writerow([p.qid, ", ".join(names.get(c, c) for c in p.countries),
-                        " | ".join(f"{k}: {v}" for k, v in sorted(p.labels_now.items())), p.mul, p.en,
+                        " | ".join(f"{k}: {v}" for k, v in sorted(p.labels_now.items())), p.mul, p.held, p.en,
                         p.en_source, " ".join(f"organisation/{n}" for n in p.europeana), p.note])
+
+
+# --- deutsche Beschreibungen „<Art> in <Ort>, Deutschland“ --------------------------
+DESCRIPTION_STATUS = {
+    "neu": "keine deutsche Beschreibung → `…_neu_…`",
+    "schaerfen": "nur Art bzw. „… in Deutschland“ → Ort ergänzt, `…_schaerfen_…` (überschreibt)",
+    "bundesland": "„Art in <Flächenland>“ → Ort statt Land, `…_bundesland_…` (überschreibt)",
+    "pruefen": "Zweifelsfall → `…_pruefen_…`, auskommentiert",
+    "kein_ort": "keine Gemeinde über P131/P159/P276",
+    "kein_typ": "keine bekannte Art in P31",
+    "online": "digitales Angebot, Verbund oder Portal ohne Standort",
+}
+
+
+def write_description_report(proposals, path: Path) -> None:
+    cols = ["qid", "label", "beschreibung_wikidata", "beschreibung_neu", "art", "status", "typ", "ort_qid",
+            "ort", "ort_aus", "isil_abgleich", "hinweis"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh, delimiter=";")
+        w.writerow(cols)
+        for p in proposals:
+            w.writerow([p.qid, p.label, p.now, p.new, p.kind, p.status, p.type_qid, p.place_qid, p.place,
+                        p.place_prop, p.isil_check, "; ".join(p.notes)])
+
+
+def write_description_summary(s: dict, proposals, path: Path, samples: int = 30) -> None:
+    L = [f"# Deutsche Beschreibungen {s['country']} – {s['date']}", "",
+         f"{s['items']} Museen, Bibliotheken und Archive; {s['kept']} mit genauerer Beschreibung bleiben unverändert.",
+         "", "| Status | Items | Bedeutung |", "|---|---:|---|"]
+    L += [f"| {k} | {s['status'].get(k, 0)} | {v} |" for k, v in DESCRIPTION_STATUS.items()]
+    reasons = Counter(n.split(":")[0] for p in proposals if p.status == "pruefen" for n in p.notes)
+    isil = s["isil"]
+    L += ["", f"ISIL-Abgleich: {isil['passt'] + isil['abweichend']} Vorschläge ließen sich mit dem Standort im "
+          f"ISIL-Verzeichnis vergleichen, {isil['abweichend']} nennen eine andere Gemeinde (Prüfdatei)."]
+    L += ["", "## Gründe der Prüfdatei", "", "| Grund | Items |", "|---|---:|"]
+    L += [f"| {k} | {n} |" for k, n in reasons.most_common()] or ["| – | 0 |"]
+    L += ["", "## Häufigste Klassen ohne Artwort (kein_typ)", "", "| Klasse | Items |", "|---|---:|"]
+    L += [f"| {k} | {n} |" for k, n in s["unmapped"].most_common(25)] or ["| – | 0 |"]
+    rnd = random.Random(s["date"])
+    for status in ("neu", "schaerfen", "bundesland"):
+        pool = [p for p in proposals if p.status == status]
+        L += ["", f"## Stichprobe {status}", "", "| Item | Label | bisher | neu |", "|---|---|---|---|"]
+        L += [f"| [{p.qid}](https://www.wikidata.org/wiki/{p.qid}) | {_cell(p.label)} | {_cell(p.now) or '–'} | {_cell(p.new)} |"
+              for p in rnd.sample(pool, min(samples, len(pool)))]
+    path.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+def _cell(v: str) -> str:
+    return " ".join((v or "").split()).replace("|", "\\|")
 
 
 # --- Organisationen: Europeana ↔ Wikidata europaweit -------------------------------

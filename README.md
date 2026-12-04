@@ -79,6 +79,9 @@ Weitere Optionen: `--types museum,library,archive`, `--sources europeana,ddb`, `
 
 ### Ausgabe (`out/`)
 
+**Ordner** (seit 04.12.2026): Alle Ausgaben eines Tages liegen in `out/<datum>/`. Die Tabellen und
+Beispiele nennen oft nur den Dateinamen. Gelesen werden auch ältere, lose in `out/` liegende Dateien.
+
 **Dateinamen** beginnen mit dem Datum, danach folgt die Property. So stehen die Dateien eines Laufs
 und einer Property im Ordner beieinander (seit 28.11.2026; vorher `qs_<P>_…_<datum>_partNN.txt` bzw.
 `<name>_<datum>.<ext>`):
@@ -205,7 +208,7 @@ Kandidaten-Pool sind die Wikidata-Items des Landes mit P31/P279* = Museum/Biblio
 | Wert hat ungültiges Format | `<datum>_<P>_loeschen_<land>_partNN.txt` |
 | Wert fehlt im Register | `<datum>_<P>_loeschen_pruefen_<land>_partNN.txt` – **vor dem Löschen prüfen**: kann eine aufgelöste Einrichtung (historisch korrekter Wert) oder ein Tippfehler sein |
 
-Ausgabe in `out/`: `<datum>_<P>_register_<quelle>_<land>.md` (Zusammenfassung), `….csv` (alle
+Ausgabe in `out/<datum>/`: `<datum>_<P>_register_<quelle>_<land>.md` (Zusammenfassung), `….csv` (alle
 Register-Einträge), `…_bereinigung.csv` (ungültige bzw. im Register fehlende Wikidata-Werte).
 
 Ergebnis 16.11.2026 (Kandidaten-Pool mit Unterklassen):
@@ -403,7 +406,7 @@ Bereits als `deprecated` markierte Aussagen bleiben unberührt.
 
 Aufspaltungen (mehrere Ziele) werden nie automatisch bearbeitet; die Datei enthält derzeit keine.
 
-**Mix'n'match** (`out/<datum>_P227_mnm_gnd_<typ>_<land>.csv`, je Typ und Land). Aufgenommen werden
+**Mix'n'match** (`out/<datum>/<datum>_P227_mnm_gnd_<typ>_<land>.csv`, je Typ und Land). Aufgenommen werden
 alle Einrichtungen, deren GND weder aktuell noch als alte ID in Wikidata steht, also auch
 Kandidaten, Konflikte und Fälle ohne Treffer. Ohne `--include-historical` fehlen historische
 Einrichtungen und frühere Namensformen. Die Datei hat eine Kopfzeile und folgende Spalten:
@@ -436,14 +439,14 @@ geprüft werden, und die Koordinaten der GND bezeichnen nur den Ortsmittelpunkt.
 
 **Ausgabe:**
 
-- `out/<datum>_P227_register_gnd_<land>.md` – Zusammenfassung mit GND-Zahlen (Dump, Einrichtungen je
+- `out/<datum>/<datum>_P227_register_gnd_<land>.md` – Zusammenfassung mit GND-Zahlen (Dump, Einrichtungen je
   Typ/Land und Anteil mit Wikidata-Link, Status, Mix'n'match-Dateien)
-- `out/<datum>_P227_register_gnd_<land>.csv` – Kandidatenliste/Bericht, eine Zeile je Einrichtung
-- `out/<datum>_P227_register_gnd_<land>_formatfehler.csv` – P227-Formatbefunde im Pool
-- `out/<datum>_P227_register_gnd_<land>_umlenkungen.csv` – P227 auf umgelenkte/gelöschte GND
-- `out/<datum>_P227_gnd_<land>_korrektur_partNN.txt` – Korrekturen (je 500 Zeilen)
-- `out/<datum>_P227_gnd_<land>_zeitraum_partNN.txt` – Qualifikatoren P580/P582, nur mit `--propose-dates`
-- `out/<datum>_P227_mnm_gnd_<typ>_<land>.csv` – Mix'n'match
+- `out/<datum>/<datum>_P227_register_gnd_<land>.csv` – Kandidatenliste/Bericht, eine Zeile je Einrichtung
+- `out/<datum>/<datum>_P227_register_gnd_<land>_formatfehler.csv` – P227-Formatbefunde im Pool
+- `out/<datum>/<datum>_P227_register_gnd_<land>_umlenkungen.csv` – P227 auf umgelenkte/gelöschte GND
+- `out/<datum>/<datum>_P227_gnd_<land>_korrektur_partNN.txt` – Korrekturen (je 500 Zeilen)
+- `out/<datum>/<datum>_P227_gnd_<land>_zeitraum_partNN.txt` – Qualifikatoren P580/P582, nur mit `--propose-dates`
+- `out/<datum>/<datum>_P227_mnm_gnd_<typ>_<land>.csv` – Mix'n'match
 - `data/gnd_results_<land>_<datum>.json` – Grundlage für `export-mnm`
 
 **Ergebnis 21.11.2026 (Q183, Kandidaten-Pool 17.146 Items).** 10.257 Einrichtungen: 9.788 DE,
@@ -537,8 +540,8 @@ Aliassen (de/mul). Daraus entstehen QuickStatements, die nur **ergänzen**:
 - Für Werte gibt es keine Fundstellen. Werte mit Anführungszeichen werden ausgelassen.
 - Direkt nach dem Einspielen erneut ausführen: `GLAMSYNC_WIKIDATA_CACHE_HOURS=0` setzen.
 
-Ausgabe: `out/<datum>_{Lde,Dde,Ade}_gnd_<land>_neu_partNN.txt` (je 500 Zeilen) und
-`out/<datum>_bezeichnungen_gnd_<land>.csv` (Vorschläge und Hinweise je Item).
+Ausgabe: `out/<datum>/<datum>_{Lde,Dde,Ade}_gnd_<land>_neu_partNN.txt` (je 500 Zeilen) und
+`out/<datum>/<datum>_bezeichnungen_gnd_<land>.csv` (Vorschläge und Hinweise je Item).
 
 **Ergebnis 21.11.2026 (Q183):** 3.279 Items tragen eine GND aus der Tabelle. Vorschläge:
 8 Labels, 253 Beschreibungen, 4.934 Aliase an 1.893 Items. 195 Hinweise: 178 × „P31 ist kein
@@ -586,11 +589,11 @@ python -m glamsync cities --from-europeana                          # alle Städ
 - **Orte ohne Objekte:** Findet die Suche unter dem vorgeschlagenen Ort nichts, bekommt er wie bei den Personen den Status
   `fehlt_ohne_objekte` und landet in einer eigenen QS-Datei (zunächst nicht einspielen).
 - **Ausgabe:**
-  - `out/<datum>_P7704_staedte_<land|europa>.csv` (Bericht mit Länderspalte) und
-    `out/<datum>_P7704_staedte_<land|europa>.md` (Zusammenfassung mit Tabelle je Land und Dublettenliste);
-  - `out/<datum>_P7704_staedte_<land>_{neu,korrektur,loeschen}_partNN.txt`,
+  - `out/<datum>/<datum>_P7704_staedte_<land|europa>.csv` (Bericht mit Länderspalte) und
+    `out/<datum>/<datum>_P7704_staedte_<land|europa>.md` (Zusammenfassung mit Tabelle je Land und Dublettenliste);
+  - `out/<datum>/<datum>_P7704_staedte_<land>_{neu,korrektur,loeschen}_partNN.txt`,
     Fundstelle S248 Europeana (Q234110) + S813;
-  - `out/<datum>_P7704_staedte_<land>_ohne_objekte_partNN.txt` – Orte ohne Objekte.
+  - `out/<datum>/<datum>_P7704_staedte_<land>_ohne_objekte_partNN.txt` – Orte ohne Objekte.
 
 **Ergebnis 16.11.2026 (Europa, 51 Länder, 802 Städte):**
 
@@ -679,12 +682,12 @@ In beiden Fällen gilt: nur ohne Quellen/Qualifier, sonst nur Bericht.
 
 **Ausgabe.**
 
-- `out/<datum>_P7704_personen_neu_partNN.txt` – nur Agents mit mindestens einem Objekt in Europeana
-- `out/<datum>_P7704_personen_ohne_objekte_partNN.txt` – Agents ohne Objekte (`fehlt_ohne_objekte`);
+- `out/<datum>/<datum>_P7704_personen_neu_partNN.txt` – nur Agents mit mindestens einem Objekt in Europeana
+- `out/<datum>/<datum>_P7704_personen_ohne_objekte_partNN.txt` – Agents ohne Objekte (`fehlt_ohne_objekte`);
   formal korrekt, die Europeana-Seite zeigt aber keine Treffer – **zunächst nicht einspielen**
-- `out/<datum>_P227_personen_neu_partNN.txt`
-- `out/<datum>_P7704_personen_korrektur_partNN.txt` und `…_personen_loeschen_pruefen_…`
-- `out/<datum>_personen.csv` (nur Abweichungen) und `out/<datum>_personen.md` (Zusammenfassung)
+- `out/<datum>/<datum>_P227_personen_neu_partNN.txt`
+- `out/<datum>/<datum>_P7704_personen_korrektur_partNN.txt` und `…_personen_loeschen_pruefen_…`
+- `out/<datum>/<datum>_personen.csv` (nur Abweichungen) und `out/<datum>/<datum>_personen.md` (Zusammenfassung)
 
 Alle Vorschläge haben die Fundstelle S248 Europeana (Q234110) + S813.
 
@@ -807,9 +810,9 @@ längere Pause (HTTP 429 mit Retry-After), wartet `organisations` sie ab (höchs
 zwei Wiederholungen). Eine fehlende Antwort könnte sonst einen Kandidaten fälschlich eindeutig
 machen. Die anderen Kommandos brechen weiterhin nach 40 s ab.
 
-**Ausgabe:** `out/<datum>_P7704_organisationen.csv` (eine Zeile je Befund, Spalte `datei` nennt die
-QS-Datei, `(#)` = auskommentiert), `out/<datum>_P7704_organisationen.md` (Zusammenfassung mit
-Tabelle nach Land), `out/<datum>_P7704_organisationen_{neu,ohne_objekte,pruefen,pruefen_ohne_objekte,kandidaten,kandidaten_ohne_objekte,korrektur,loeschen}_partNN.txt`.
+**Ausgabe:** `out/<datum>/<datum>_P7704_organisationen.csv` (eine Zeile je Befund, Spalte `datei` nennt die
+QS-Datei, `(#)` = auskommentiert), `out/<datum>/<datum>_P7704_organisationen.md` (Zusammenfassung mit
+Tabelle nach Land), `out/<datum>/<datum>_P7704_organisationen_{neu,ohne_objekte,pruefen,pruefen_ohne_objekte,kandidaten,kandidaten_ohne_objekte,korrektur,loeschen}_partNN.txt`.
 Fundstelle aller Vorschläge: S248 Europeana (Q234110) + S813.
 
 **Ergebnis 27.11.2026** (Europeana-Stand 21.11.2026: 5.587 Organisationen, 1.042 mit sameAs;
@@ -858,7 +861,7 @@ QuickStatements ergänzen nur:
 | `Len` | der offizielle englische Name (P1448, Sprache en). Sonst der englische Name der verknüpften Europeana-Organisation, wenn Europeana auch einen Namen in der Landessprache führt oder der Name schon englischer Alias ist. Verknüpft heißt: P7704 in Wikidata, sonst die einzige sameAs-QID; ein Europeana-Name muss einem Label oder Alias gleichen. |
 
 Es entstehen keine eigenen Übersetzungen. Nur in den Bericht
-(`out/<datum>_bezeichnungen_<land>.csv`) kommen:
+(`out/<datum>/<datum>_bezeichnungen_<land>.csv`) kommen:
 - mehrere verschiedene Namen in Landessprachen (z. B. nl/fr in Belgien);
 - Labels nur in einer fremden Sprache (meist Übersetzungen, nicht der eigentliche Name);
 - Namen nur in nichtlateinischer Schrift: Als mul nützen sie lateinisch Lesenden wenig. Gibt es
@@ -875,6 +878,12 @@ Klammern („Riksarkivet (Sverige) [no]“), Satzzeichen am Ende. Geschützte Le
 „w\u00a0Elblągu“) werden zu normalen. Die Kleinschreibung von fr/it/cs-Labels („musée Picasso“)
 bleibt erhalten (Entscheidung 27.11.2026).
 
+**Klammern** (seit 04.12.2026): Vorhandene Labels werden nie umbenannt, aber ein neues mul-Label
+bekommt keine bloße Orts-Klammer. Eine deutsche Orts-Klammer am Ende wird aufgelöst
+(„Feuerwehrmuseum (Bamberg)“ → „Feuerwehrmuseum Bamberg“; Ort = Name eines Orts aus P131/P159/P276).
+Gehört die Klammer zum Ortsnamen („… Falkenberg (Elster)“), bleibt der Name. Alle anderen Namen mit
+Klammern stehen auskommentiert in `<datum>_Lmul_<land>_pruefen_partNN.txt`.
+
 **Lauf 27.11.2026** (51 Staaten einschließlich Königreich Dänemark/Niederlande): 29.091 Items ohne
 mul- und en-Label → **26.504 `Lmul`**, davon DE 7.972, IT 3.858, SE 3.855, CZ 1.817, LV 1.536,
 AT 1.426, FR 1.230. **0 `Len`**: Items mit englischem P1448 haben schon ein en-Label, und die mit
@@ -884,6 +893,49 @@ Landessprachen, 377 Anführungszeichen, 215 Label nur in fremder Sprache, 24 feh
 15 unbestätigte Europeana-Verknüpfungen. Länge 2–170 Zeichen (Median 29). Stichproben unauffällig.
 Bei rund 4.700 Items mit mehreren Labels ist das zweite fast immer eine maschinelle Übersetzung
 (meist id: „Perpustakaan …“, auch hy); sie wird nicht übernommen.
+
+## Deutsche Beschreibungen: „<Art> in <Ort>, Deutschland“
+
+```bash
+python -m glamsync descriptions --country Q183     # Pilot, zunächst nur Deutschland
+```
+
+Grundmenge sind alle Museen, Bibliotheken und Archive (P31/P279*) mit P17 = Deutschland. Items,
+Orte und Klassen werden live gelesen. Labels werden dabei nicht verändert: Laut
+[Help:Label](https://www.wikidata.org/wiki/Help:Label) gehört die Unterscheidung nach dem Ort in
+die Beschreibung (Entscheidung 04.12.2026).
+
+| Datei | Inhalt |
+|---|---|
+| `<datum>_Dde_Q183_neu_partNN.txt` | Items ohne deutsche Beschreibung |
+| `<datum>_Dde_Q183_schaerfen_partNN.txt` | vorhandene Beschreibung ist nur die Art, höchstens mit „in Deutschland“ („Museum in Deutschland“, „Bibliothek“) – **überschreibt** sie; die Art bleibt, der Ort kommt dazu |
+| `<datum>_Dde_Q183_bundesland_partNN.txt` | vorhandene Beschreibung ist die Art mit einem Flächenland („Archiv in Bayern“) – **überschreibt** sie; die Gemeinde ersetzt das Land, wenn dessen Nummer zum Gemeindeschlüssel passt |
+| `<datum>_Dde_Q183_pruefen_partNN.txt` | Zweifelsfälle, auskommentiert (`## ` Beschreibung, `#Q…` Befehl) |
+| `<datum>_Dde_beschreibungen_Q183.csv` / `.md` | Bericht je Item; Zusammenfassung mit Stichproben |
+
+Alle anderen vorhandenen Beschreibungen bleiben, auch „Bibliothek in Hamburg“ (Stadtstaat = Ort).
+
+- **Art:** aus P31 über eine feste Wortliste (`TYPE_WORDS` in `glamsync/descriptions.py`); seltene
+  Unterklassen mit sprechendem deutschen Namen („Brauereimuseum“) gelten direkt. „Stadtarchiv“,
+  „Gemeindebücherei“ usw. werden verwendet, wenn der Name sie nennt. Kommen Arten verschiedener
+  Gattungen in Frage, entscheidet der Name.
+- **Ort:** die Gemeinde (Item mit aktuellem Gemeindeschlüssel P439) über die P131-Kette, ersatzweise
+  P159 oder P276. Stadt- und Ortsteile werden so auf die Gemeinde angehoben (Friedrichshain-Kreuzberg
+  → Berlin, Friedensau → Möckern); aufgelöste Gemeinden folgen P1366. Nur Landkreis oder Land →
+  kein Vorschlag.
+- **Gegenprobe ISIL:** Für Items mit deutscher ISIL wird die Gemeinde mit dem Standort im
+  ISIL-Verzeichnis verglichen (AGS, sonst eindeutiger Ortsname; nur ISIL, die kein anderes Item
+  trägt; bei mehreren genügt eine passende). Eingemeindete Orte im Verzeichnis gelten als passend.
+  Eine Abweichung geht in die Prüfdatei – falsch sein
+  kann P131 ebenso wie das Verzeichnis. Spalte `isil_abgleich` im Bericht. Items ohne ISIL bleiben
+  ungeprüft.
+- **Prüfdatei:** mehrere Gemeinden; ISIL-Verzeichnis nennt einen anderen Ort; Name nennt einen
+  anderen Ort („Marktbücherei Tittling“ → P131 Witzmannsberg); Arten verschiedener Gattungen; Bundesland passt nicht zur Gemeinde; Item zugleich Bauwerk (nur neu); aufgelöste
+  Einrichtung (P576/P3999) mit Beschreibung ohne „ehemalig“; Label + Beschreibung nicht eindeutig.
+- **Ohne Vorschlag:** digitale Angebote, Verbünde und Portale; keine Art; keine Gemeinde.
+
+`Dde` in QuickStatements überschreibt immer. Deshalb auch die `neu`-Datei zeitnah einspielen oder
+neu erzeugen.
 
 ## Ort (P625, P131, P6375, P281): Items mit deutscher ISIL
 
@@ -1050,9 +1102,9 @@ Hinweiszeile und Befehl in `…_pruefen_…`:
 
 Geprüfte Befehle entkommentieren, die übrigen `#`-Zeilen entfernen (`grep -v '^#'`), dann einspielen.
 
-**Ausgabe:** `out/<datum>_P856_webseiten_<land>.csv` (eine Zeile je Item mit Quell-Adresse: Status, Wert,
+**Ausgabe:** `out/<datum>/<datum>_P856_webseiten_<land>.csv` (eine Zeile je Item mit Quell-Adresse: Status, Wert,
 Sprache, Fundstellen, Nachweis, Seitentitel, Hinweis und Zustand jeder Quell-Adresse),
-`out/<datum>_P856_webseiten_<land>.md` (Zusammenfassung), die QS-Dateien oben (je 500 Zeilen).
+`out/<datum>/<datum>_P856_webseiten_<land>.md` (Zusammenfassung), die QS-Dateien oben (je 500 Zeilen).
 
 **Ergebnis 28.11.2026** (Pool mit Unterklassen; Linkprüfung am selben Tag):
 
@@ -1555,7 +1607,7 @@ Jahr aus dem GND-Satz der Körperschaft stammt; bei gemischter P31 die GND-Art).
 Zuordnung Oberbegriff → Klasse: `data/gnd_oberbegriff_p31.csv` (Spalte `freigegeben` = `ja`).
 Neue Oberbegriffe werden bei jedem Lauf ergänzt (Suche über das deutsche Label, auch klein
 geschrieben; nur Unterklassen von Museum/Bibliothek/Archiv). Bericht aller Vorschläge:
-`out/<datum>_anreicherung_gnd_<land>.csv`.
+`out/<datum>/<datum>_anreicherung_gnd_<land>.csv`.
 
 ### ISIL Schweiz und Österreich
 
