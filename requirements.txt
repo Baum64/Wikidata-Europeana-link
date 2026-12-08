@@ -1,5 +1,6 @@
 # Laufzeit
 requests>=2.31
-openpyxl>=3.1      # nur für das Kommando einwohner (Gemeindeverzeichnis)
+openpyxl>=3.1      # einwohner (Gemeindeverzeichnis), scientists (xlsx)
+pyyaml>=6          # scientists: Suchprofil config/naturwissenschaft.yaml
 # Entwicklung / Tests
 pytest>=8

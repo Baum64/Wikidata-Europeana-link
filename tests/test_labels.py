@@ -1,6 +1,7 @@
 """mul-/en-Labels für Museen, Bibliotheken und Archive ohne mul- und en-Label, ohne Netz."""
 
-from glamsync.labels import country_langs, held_commands, label_commands, label_proposals, resolve_parentheses
+from glamsync.labels import (country_langs, held_commands, hold_monuments, label_commands, label_proposals,
+                             monument_defect, resolve_parentheses)
 from glamsync.orgs import Org
 
 OFFICIAL = {"Q183": {"de"}, "Q31": {"nl", "fr", "de"}, "Q41": {"el"}, "Q403": {"sr"}, "Q20": {"no", "nb", "nn"},
@@ -34,6 +35,14 @@ def test_mul_from_native_label():
 def test_skips_items_with_en_or_mul():
     assert one({"de": "Stadtarchiv Worms", "en": "Worms City Archive"}) is None
     assert one({"mul": "Stadtarchiv Worms"}) is None
+
+
+def test_no_mul_when_german_and_french_present():
+    p = one({"de": "Schweizerische Nationalbibliothek", "fr": "Bibliothèque nationale suisse"}, "Q39",
+            official_en=["Swiss National Library"])
+    assert (p.mul, p.en, p.note) == ("", "Swiss National Library", "")  # Len bleibt möglich
+    assert one({"de": "Stadtarchiv Worms", "fr": "Archives municipales de Worms"}) is None
+    assert one({"de": "Stadtarchiv Worms", "fr-ca": "Archives de Worms"}).mul == "Stadtarchiv Worms"
 
 
 def test_language_variants_and_identical_labels():
@@ -140,3 +149,27 @@ def test_parentheses_otherwise_held():
         assert p.mul == "" and p.held == next(iter(labels.values())) and "von Hand" in p.note
         assert label_commands([p], "Lmul") == []
         assert held_commands([p])[0][1].startswith('#Q1\tLmul\t"')
+
+
+def test_monument_names():
+    for name in ("Heimatmuseum Langenlois", "Schlossermuseum", "Peter Anich-Museum", "Musée de l'Ancien Évêché",
+                 "Heimat- und Handwerksmuseum Zell", "Musée d'Art et d'Histoire"):
+        assert monument_defect(name) == "", name
+    for name in ("Bürgerhaus", "Rathaus mit Keller", "Ehem. Getreidekasten, heute Bücherei", "Sog. Haus der Kultur",
+                 "Heimatmuseum, Altes Rathaus", "Heimatmuseum", "Backofen im Freilichtmuseum",
+                 "Gemeindeamt und Heimatmuseum", "Ancien couvent, musée", "Maison dite du musée"):
+        assert monument_defect(name), name
+
+
+def test_hold_monuments():
+    a, b = one({"de": "Bürgerhaus"}), one({"de": "Pfarrhof"})
+    b.qid = "Q2"
+    hold_monuments([a, b], {"Q1"})
+    assert (a.mul, a.held, b.mul) == ("", "Bürgerhaus", "Pfarrhof")
+    assert held_commands([a]) == [['## „Bürgerhaus“ – Denkmal-Eintrag, kein Einrichtungsname', '#Q1\tLmul\t"Bürgerhaus"']]
+
+
+def test_polish_former_use():
+    from glamsync.labels import _FORMER_PL
+    assert _FORMER_PL.search("Dawna zagroda, ob. Muzeum Regionalne")
+    assert not _FORMER_PL.search("Muzeum Dawnych Rzemiosł w Żarkach")

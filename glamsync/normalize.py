@@ -223,6 +223,26 @@ def normalize_mure(value: str | None) -> str | None:
 
 
 # ---------------------------------------------------------------------------
+# P13421 LIBRIS-Sigel (Buchstaben inkl. ÅÄÖ, Ziffern, Bindestrich; Groß-/Kleinschreibung wie im Register)
+# und P7764 Archives Portal Europe (repositoryCode, meist ISIL-artig). Beide nur im Registerabgleich.
+# ---------------------------------------------------------------------------
+_SIGEL_RE = re.compile(r"[\w\-]{1,12}")
+_APE_RE = re.compile(r"[\w\-:/.]{1,64}")
+
+
+def normalize_libris(value: str | None) -> str | None:
+    """' Bast ' → 'Bast'; Leerzeichen im Wert oder zu lang → None."""
+    v = (value or "").strip()
+    return v if _SIGEL_RE.fullmatch(v) else None
+
+
+def normalize_ape(value: str | None) -> str | None:
+    """' DE-Bo133 ' → 'DE-Bo133'; Leerzeichen im Wert → None."""
+    v = (value or "").strip()
+    return v if _APE_RE.fullmatch(v) else None
+
+
+# ---------------------------------------------------------------------------
 # P13081 DDB institution ID: 32 Zeichen A–Z/0–9 (Format-Constraint ^[A-Z0-9]{32}$, einwertig,
 # eindeutig; Formatter https://www.deutsche-digitale-bibliothek.de/organization/$1; geprüft 28.11.2026).
 # DDB-Objekt-IDs haben dieselbe Form – deshalb werden nur /organization/-URLs aufgelöst.
@@ -252,7 +272,8 @@ NORMALIZERS = {
 }
 
 PROPERTIES = list(NORMALIZERS)  # Properties des Europeana/DDB-Abgleichs
-ALL_NORMALIZERS = {**NORMALIZERS, "P7917": normalize_mure}  # inkl. Registerabgleich
+ALL_NORMALIZERS = {**NORMALIZERS, "P7917": normalize_mure,  # inkl. Registerabgleich
+                   "P13421": normalize_libris, "P7764": normalize_ape}
 
 
 def normalize(prop: str, value: str | None) -> str | None:
@@ -260,8 +281,10 @@ def normalize(prop: str, value: str | None) -> str | None:
 
 
 def compare_key(prop: str, value: str) -> str:
-    """Schlüssel für den Gleichheitsvergleich normalisierter Werte."""
-    return isil_key(value) if prop == "P791" else value
+    """Schlüssel für den Gleichheitsvergleich normalisierter Werte (ISIL, die ISIL-artigen
+    Codes des Archives Portal Europe P7764 und LIBRIS-Sigel P13421 ohne Rücksicht auf
+    Groß-/Kleinschreibung)."""
+    return isil_key(value) if prop in ("P791", "P7764", "P13421") else value
 
 
 @dataclass(frozen=True)

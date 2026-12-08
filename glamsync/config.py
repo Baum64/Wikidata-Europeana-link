@@ -39,6 +39,8 @@ load_dotenv()
 EUROPEANA_API_KEY: str | None = os.environ.get("EUROPEANA_API_KEY") or None
 # Für die öffentlichen DDB-Endpunkte (Institutionen, Items, Suche) ist kein Schlüssel nötig.
 DDB_API_KEY: str | None = os.environ.get("DDB_API_KEY") or None
+# Archives Portal Europe: Schlüssel unter https://www.archivesportaleurope.net/get-api-key
+APE_API_KEY: str | None = os.environ.get("APE_API_KEY") or None
 REPOSITORY = "https://github.com/Baum64/Wikidata-Europeana-link"
 # Kontaktangabe für den User-Agent (Wikimedia-Policy): URL oder E-Mail; Standard: Repository.
 CONTACT: str = os.environ.get("GLAMSYNC_CONTACT", "").strip() or REPOSITORY
@@ -78,6 +80,8 @@ def user_agent() -> str:
 
 # Endpunkte
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+# Seit der Aufteilung des Graphen (2025) stehen wissenschaftliche Artikel nur hier
+WIKIDATA_SPARQL_SCHOLARLY = "https://query-scholarly.wikidata.org/sparql"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 EUROPEANA_ENTITY = "https://api.europeana.eu/entity"
 EUROPEANA_SEARCH = "https://api.europeana.eu/record/v2/search.json"

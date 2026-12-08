@@ -53,7 +53,7 @@ class WikidataItem:
 
     @property
     def label(self) -> str:
-        return self.labels.get("de") or self.labels.get("en") or ""
+        return self.labels.get("de") or self.labels.get("en") or next(iter(self.labels.values()), "")
 
 
 # Klassifikationen je Property

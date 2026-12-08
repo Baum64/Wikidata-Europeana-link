@@ -1,0 +1,372 @@
+# Suchprofil „Europäische Naturwissenschaftler sichtbar machen“ (python -m glamsync scientists …)
+#
+# Von Hand gepflegt. Alle QIDs sind live nachgeschlagen (Label/Beschreibung in NOTIZEN.md);
+# `scientists props` prüft sie bei jedem Start erneut.
+# Vom Tool erzeugt und hier nur referenziert:
+#   config/europa_staaten.yaml    heutige und historische Staaten (SPARQL, mit Stand und Abfrage)
+#   config/sperrliste_p8274.yaml  Properties mit „living people protection class“ (P8274)
+
+stand: 2026-12-07
+
+# --- Fächer ------------------------------------------------------------------------------
+# Naturwissenschaften. Mathematik, Medizin, Ingenieurwissenschaften nur per Schalter.
+faecher:
+  physik: true
+  chemie: true
+  biologie: true
+  geowissenschaften: true
+  astronomie: true
+  materialwissenschaft: true
+  mathematik: false
+  medizin: false
+  ingenieurwissenschaften: false
+
+# --- Kohorten ----------------------------------------------------------------------------
+kohorten:
+  material:
+    beschreibung: Materialforschung, Metallkunde, Kristallographie und Mineralogie, verstorben
+    status: historisch          # historisch = verstorben (siehe lebend_grenze); lebend = eigene Kohorte
+    wirken_von: 1850
+    wirken_bis: 1970
+    geboren_von: 1800
+    geboren_bis: 1945
+    ziel_shortlist: 30
+    # P106 – ausdrückliche Liste, KEINE Unterklassen (P279*): Unter „materials scientist“ und
+    # „metallurgist“ hängen Handwerks- und Betriebsberufe (Schweißer Q836328, Kesselschmied Q2926103,
+    # Zinngießer Q11980058, Hochofenarbeiter Q18576630, Hüttenherr Q3303297). Geprüft 07.12.2026.
+    berufe:
+      Q18576582: metallurgist / Metallurg
+      Q1924915: metallographer / Metallograf
+      Q13416354: mineralogist / Mineraloge
+      Q15142825: crystallographer / Kristallograph
+      Q21329070: materials scientist / Materialwissenschaftler
+      Q122820165: materials physicist
+      Q76939752: materials chemist
+    # nur mit Schalter ingenieurwissenschaften (Hütten-/Werkstoffingenieure)
+    berufe_ingenieur:
+      Q27947380: metallurgical engineer
+    # bewusst nicht im Pilot (Nachbarfächer), hier nur notiert
+    berufe_nicht_im_pilot:
+      Q19356817: petrologist / Petrologe (Geologie)
+      Q16738642: gemologist (oft Handel)
+      Q111018205: polymer chemist (Chemie)
+    # P101 – Arbeitsgebiete (ausdrücklich; die Unterklassen von Metallurgie sind meist Verfahren)
+    fachgebiete:
+      Q11467: metallurgy / Metallurgie
+      Q5750455: physical metallurgy
+      Q1128169: metallography / Metallografie
+      Q726605: powder metallurgy
+      Q1048894: non-ferrous metallurgy
+      Q3632898: electrometallurgy
+      Q83353: mineralogy / Mineralogie
+      Q160398: crystallography / Kristallographie
+      Q826582: X-ray crystallography
+      Q909501: crystal chemistry
+      Q228736: materials science / Materialwissenschaft
+    # GND-Berufe (Sachbegriffe, Personen-Dump 13.10.2026) → P106. Nur diese zählen als Beleg für P106;
+    # Fachbegriffe als Beruf (Metallurgie, Mineralogie …) und GND-Biografietext nur als Hinweis.
+    gnd_berufe:
+      4329065-6: {name: Mineraloge, p106: Q13416354}
+      7626391-5: {name: Mineralogin, p106: Q13416354}
+      1100324569: {name: Werkstoffwissenschaftler, p106: Q21329070}
+      1100324631: {name: Werkstoffwissenschaftlerin, p106: Q21329070}
+    # Anachronismen: „Materialwissenschaft“ ist als Disziplin jünger als der größte Teil des Zeitraums.
+    # Für Beschreibungen gilt das Fach der Quelle (Hüttenkunde, Metallurgie, Mineralogie …).
+
+# Wikidata:Living people – ohne Sterbedatum gilt als lebend, wer vor weniger als 110 Jahren geboren ist
+lebend_grenze_jahre: 110
+
+# --- Europa ------------------------------------------------------------------------------
+# Maßgeblich ist das Wirken: mindestens ein belegter Wirkungszeitraum (P108, P1416, P937, P69 mit Ort)
+# in einem Staat der Liste; P27 nur als zweites Merkmal.
+europa:
+  staatenliste: config/europa_staaten.yaml
+  zusaetzlich:                # zur Liste von `cities` (souveräne Staaten mit P30 Q46, + Q55, Q35)
+    Q399: Armenien
+    Q227: Aserbaidschan
+  # Grenzfälle: Staaten (heutige oder Hauptstadt-Staat historischer Staaten) → Spalte `grenzfall`
+  grenzfaelle:
+    Q43:  {name: Türkei, art: TR}
+    Q159: {name: Russland, art: asiatisch_pruefen}     # Wirkungsorte östlich des Urals markieren
+    Q232: {name: Kasachstan, art: asiatisch_pruefen}
+    Q230: {name: Georgien, art: kaukasus}
+    Q399: {name: Armenien, art: kaukasus}
+    Q227: {name: Aserbaidschan, art: kaukasus}
+  # Wirken dort wird modelliert, zählt aber nicht als Europa (z. B. Israel, USA, Kolonien, Grönland)
+  nicht_europa_hinweis: Wirken außerhalb der Liste wird modelliert, zählt in der Bilanz aber nicht als Europa
+
+# --- Gewichte ----------------------------------------------------------------------------
+# belegstaerke: Punkte je unabhängiger Quellenklasse, mit Deckel (Anzahl gezählter Treffer)
+belegstaerke:
+  fachlexikon:        {punkte: 3, deckel: 2}   # NDB/ADB, ÖBL, HLS, Poggendorff, nationale Biographien
+  akademie:           {punkte: 3, deckel: 2}   # Mitgliedschaft laut Verzeichnis der Akademie
+  benennung:          {punkte: 3, deckel: 2}   # Mineral, Effekt, Verfahren, Taxon – mit Beleg der Benennung
+  preis:              {punkte: 2, deckel: 2}   # laut Liste des Verleihers
+  professorenkatalog: {punkte: 2, deckel: 2}   # auch Institutsgeschichte, Hochschulschrift
+  nachlass:           {punkte: 2, deckel: 1}
+  gnd_inhalt:         {punkte: 1, deckel: 1}   # differenzierter Satz mit Beruf/Fach (Inhalt, nicht Verknüpfung)
+  scholarly_autor:    {punkte: 1, deckel: 1}   # Artikel als Autor-Item in query-scholarly
+  # Wikipedia, sameAs, VIAF-/Europeana-Verknüpfung: 0 (Lehre 1 im README)
+
+# sichtbarkeitsluecke: Grundgewicht je fehlender Angabe; nach der Ausgangslage multipliziert mit dem
+# Anteil der Kohorte, der die Angabe hat. Zwei Spalten: luecke (alles) und luecke_belegbar (nur Angaben,
+# für die eine Quelle einen Wert liefert). Höchstwert 100; ohne Item = 100.
+sichtbarkeitsluecke:
+  P106: 10
+  P101: 8
+  P108: 8
+  P69: 6
+  P569: 6
+  P570: 6
+  P27: 4
+  P19: 2
+  P20: 2
+  kennung: 3            # je Kennung (P227, P214, P7902, P7704 …)
+  wirken: 10            # keine Wirkensaussage (P800, P61-/P138-Rückverweis, P184, P1066)
+  unbelegt_anteil: 10   # Anteil der Aussagen ohne Referenz × 10
+  label_beschreibung: 2 # je fehlendem Label bzw. Beschreibung in de, en, Landessprache
+  keine_sitelinks: 6
+
+# luecke_belegbar: Welche Lücken ein gezählter Eintrag der Klasse füllen kann (nach dem Lesen, mit Fundstelle).
+# Daneben gilt als belegbar, was der GND-Satz maschinell liefert (Lebensdaten, Orte, Pilotberuf, VIAF, Name).
+# P7902 nie: die Kennung spiegelt nur die GND (Lehre 1). Gesetzt 07.12.2026 nach dem ersten Lauf, zur Bestätigung.
+belegbar_aus:
+  fachlexikon: [P101, P108, P69, P19, P20, wirken]
+  professorenkatalog: [P101, P108, P69]
+  nachlass: []
+
+shortlist:
+  min_belegstaerke: 5
+  min_quellenklassen: 2
+  sortierung: luecke_belegbar
+  quoten: false         # keine Quoten; eigene Suchläufe je blindem Fleck, Zusammensetzung im Bericht
+
+# --- Belegquellen in Wikidata (Schritt 2) -----------------------------------------------------------
+# Ausdrückliche Listen, Labels live geprüft (`scientists props`, 07.12.2026). Was hier fehlt, zählt nicht
+# und erscheint in der Bilanz als „nicht eingeordnet“. Gezählt wird nur, was auf einen eigenen Eintrag der
+# Quelle zeigt (Kennung oder P1343 „beschrieben in“), oder eine Aussage mit echter Referenz (nicht P143).
+belege:
+  # allgemeine Enzyklopädien als Klasse fachlexikon mitzählen (Schalter)
+  allgemeine_nachschlagewerke_zaehlen: true
+  fachlexikon:
+    kennungen:
+      P9160: Biographical Dictionary of the Czech Lands ID
+      P13876: Biographical Dictionary of the History of the Czech Lands ID
+      P6194: Austrian Biographical Encyclopedia ID
+      P1415: Oxford Dictionary of National Biography ID
+      P1710: Saxon Biography ID
+      P13226: Hessian Biography person ID
+      P1986: Treccani's Biographical Dictionary of Italian People ID
+      P3217: Dictionary of Swedish National Biography ID
+      P8998: Magyar életrajzi lexikon ID
+      P3807: S2A3 Biographical Database ID
+      P4228: Encyclopedia of Australian Science ID
+      P4823: American National Biography ID
+      P1907: Australian Dictionary of Biography ID
+      P6234: Biographie nationale de Belgique ID
+      P4459: Spanish Biographical Dictionary ID
+      P1648: Dictionary of Welsh Biography ID
+      P6829: Dictionary of Irish Biography ID
+      P2029: Dictionary of Ulster Biography ID
+      P3595: Biografiskt Lexikon för Finland ID
+      P10713: Biografiskt Lexikon för Finland ID (urn.fi)
+      P8044: Frankfurter Personenlexikon ID
+      P14928: Leipziger Biographie ID
+      P2277: Magdeburger Biographisches Lexikon ID
+      P4991: Biographical Dictionary of Georgia ID
+      P7509: Estonian biographical database ID
+      P2753: Dictionary of Canadian Biography ID
+      P9626: Biographical Encyclopedia of Astronomers ID
+      P1563: MacTutor biography ID
+      P10704: Biographical Memoirs of Fellows of the Royal Society ID
+    beschrieben_in:
+      Q222784: Neue Deutsche Biographie
+      Q590208: Allgemeine Deutsche Biographie
+      Q379406: Dictionary of Swedish National Biography
+      Q665807: Biographisches Lexikon des Kaiserthums Oesterreich
+      Q112066824: Magyar múzeumi arcképcsarnok
+      Q1960551: Russian Biographical Dictionary
+      Q1485141: Polish Biographical Dictionary
+      Q126178049: "Physicists: Biographical Dictionary"
+      Q15987216: Dictionary of National Biography, 1885–1900
+      Q16014697: Dictionary of National Biography, second supplement
+      Q19142610: Biographisches Jahrbuch und Deutscher Nekrolog
+      Q864386: Biographisch-literarisches Handwörterbuch zur Geschichte der exacten Wissenschaften
+      Q28666511: Faces of Moscow
+      Q136193769: ""                      # Průvodce světem techniky – Biografie (1938), kein Label en/de
+      Q28721132: The Biographical Dictionary of Women in Science
+      Q105802405: Dictionary of Women Worldwide
+      Q124350773: A historical dictionary of British women
+      Q104717708: Biographisches Lexikon des Landes Österreich ob der Enns
+      Q131386647: "[Portraits of Hungarian Museologists]"
+      Q12912667: Appletons' Cyclopædia of American Biography
+  # allgemeine Enzyklopädien und Who's-who-Bände: eigener Artikel, aber kein Fachlexikon
+  allgemeinlexikon:
+    kennungen:
+      P2924: Great Russian Encyclopedia Online ID (2017)
+      P11514: Great Russian Encyclopedia portal ID
+      P7305: Online PWN Encyclopedia ID
+      P5019: Brockhaus Enzyklopädie online ID
+      P1417: Encyclopædia Britannica Online ID
+      P4342: Great Norwegian Encyclopedia ID
+      P4613: Encyclopedia of Modern Ukraine ID
+      P7666: article ID in the Lithuanian Universal Encyclopedia Online
+      P3219: Encyclopædia Universalis ID
+      P8669: Encyclopaedia Beliana ID
+      P9765: Great Ukrainian Encyclopedia Online ID
+    beschrieben_in:
+      Q602358: Brockhaus and Efron Encyclopedic Dictionary
+      Q19180675: Small Brockhaus and Efron Encyclopedic Dictionary
+      Q17378135: Great Soviet Encyclopedia (1969–1978)
+      Q20078554: Great Soviet Encyclopedia (1926–1947)
+      Q678259: Nordisk familjebok
+      Q867541: Encyclopædia Britannica 11th edition
+      Q15987490: 1922 Encyclopædia Britannica
+      Q19219752: Meyers Konversations-Lexikon, 4th edition (1885–1890)
+      Q1766280: Svensk uppslagsbok
+      Q2041543: Otto's encyclopedia
+      Q65007844: ""                       # Masarykův slovník naučný (1925–1933), kein Label en/de
+      Q1029706: New International Encyclopedia
+      Q1509493: Georgian Soviet Encyclopedia
+      Q2657718: Armenian Soviet Encyclopedia
+      Q1754332: Salmonsens Konversationsleksikon
+      Q19190511: New Encyclopedic Dictionary
+      Q13028710: Belarusian encyclopedia
+      Q19085957: The Encyclopedia Americana
+      Q4532138: Granat Encyclopedic Dictionary
+      Q115627942: Enciclopedia universal ilustrada europeo-americana (1908-1930)
+  akademie:
+    # Mitgliederverzeichnis der Akademie (Kennung = eigener Eintrag)
+    kennungen:
+      P10299: Leopoldina member ID (new)
+      P10133: Russian Academy of Sciences person ID
+      P14091: Accademia Nazionale dei Lincei ID
+      P8153: Accademia delle Scienze di Torino ID
+      P8612: past Fellow of the Royal Society ID
+      P2070: Fellow of the Royal Society ID
+      P5380: National Academy of Sciences member ID
+      P5463: AE member ID
+      P2273: HAdW member ID
+      P10141: Academy of Athens authority ID
+      P13408: National Academy of Engineering member ID
+      P8832: Polish Academy of Sciences ID
+      P6235: Académie royale de Belgique member ID
+      P3411: Saxon Academy of Sciences member ID
+      P2454: KNAW past member ID
+      P9656: Istituto Veneto di Scienze, Lettere ed Arti member ID
+      P3475: SANU member ID
+      P3226: HAS member ID
+      P5374: Académie des sciences d'outre-mer member ID
+      P9640: PAS member ID
+      P3887: KVAB member ID
+      P6282: French Academy of Sciences member ID
+      P5212: Armenian National Academy of Sciences ID
+    # P463 „Mitglied von“ zählt nur mit echter Referenz; ohne Referenz nur Hinweis
+    mitglied_in:
+      Q543804: German Academy of Sciences Leopoldina
+      Q123885: Royal Society
+      Q83172: Russian Academy of Sciences
+      Q338432: Accademia Nazionale dei Lincei
+      Q414188: Göttingen Academy of Sciences and Humanities in Lower Saxony
+      Q684415: Bavarian Academy of Sciences and Humanities
+      Q2822396: Academy of Sciences of Turin
+      Q191583: Royal Swedish Academy of Sciences
+      Q2370801: Academy of Sciences of the USSR
+      Q270794: National Academy of Sciences
+      Q188771: French Academy of Sciences
+      Q463303: American Academy of Arts and Sciences
+      Q329464: Royal Prussian Academy of Sciences
+      Q958769: National Academy of Sciences of Ukraine
+      Q265058: Hungarian Academy of Sciences
+      Q3394637: Royal Swedish Academy of Engineering Sciences
+      Q4345832: Saint Petersburg Academy of Sciences
+      Q299015: Austrian Academy of Sciences
+      Q337234: Academia Europaea
+      Q833738: Heidelberg Academy of Sciences and Humanities
+      Q253439: Royal Netherlands Academy of Arts and Sciences
+      Q651690: Polish Academy of Sciences
+      Q49738: German Academy of Sciences at Berlin
+      Q451079: Saxon Academy of Sciences and Humanities
+      Q901677: Romanian Academy
+      Q466089: American Philosophical Society
+      Q1132636: Serbian Academy of Sciences and Arts
+      Q1423356: Norwegian Academy of Science and Letters
+      Q117467: Royal Society of Edinburgh
+      Q1636237: Royal Danish Academy of Sciences and Letters
+      Q1493021: National Academy of Engineering
+      Q427318: Royal Academy of Exact, Physical and Natural Sciences
+      Q337580: Royal Academy of Science, Letters and Fine Arts of Belgium
+  professorenkatalog:
+    kennungen:
+      P10880: Catalogus Professorum (TU Berlin) person ID
+      P9044: GEPRIS Historisch person ID      # DFG-Förderakten 1920–1945
+      P3409: Catalogus Professorum Lipsiensis ID
+      P2005: Catalogus Professorum Halensis ID
+      P3187: Marburger Professorenkatalog ID
+      P10879: Hamburger Professorinnen- und Professorenkatalog ID
+      P2940: Catalogus Professorum Rostochiensium ID
+      P2862: Catalogus Professorum Academiae Rheno-Traiectinae ID
+      P2016: Catalogus Professorum Academiae Groninganae ID
+      P11834: Professor at Cologne univ. ID
+      P5462: RHE professor ID
+      P3159: UGentMemorialis professor ID
+      P12858: UNIBO professor ID
+      P9036: I professori dell'Università di Pavia (1859-1961) ID
+      P5541: Paris Faculty of Science professor ID
+      P6815: University of Amsterdam Album Academicum ID
+      P5546: College de France professor ID (1909-1939)
+    beschrieben_in:
+      Q48711337: Heidelberg Scholar Lexicon 1803–1932
+      Q109321545: Album Academicum der Kaiserlichen Universität Dorpat
+      Q19036877: "Alumni Oxonienses: The Members of the University of Oxford, 1715–1886"
+  nachlass:
+    aussagen: [P485]            # archives at
+    # Kennungen von Archivbeständen (Findbuch/Bestandsbildner, nicht nur Normdatensatz)
+    kennungen:
+      P3029: UK National Archives ID
+      P9594: Bodleian Archives & Manuscripts person ID
+      P8902: Archives at Yale agent ID
+      P8496: Archive Site Trinity College Cambridge ID
+      P6715: SIUSA archive producer person ID
+  # Werke/Objekte, die nach der Person benannt sind (P138 rückwärts), nur mit echter Referenz an P138
+  benennung:
+    klassen:
+      Q12089225: mineral species
+      Q3965281: mineral series
+      Q429795: mineral variety
+      Q126678382: substance formerly known as mineral
+      Q16521: taxon
+      Q23038290: fossil taxon
+      Q11448906: science award
+      Q618779: award
+      Q131647: medal
+      Q137041804: crystallography award
+      Q3863: asteroid
+      Q55818: impact crater
+      Q1348589: lunar crater
+      Q667575: dorsum
+      Q214070: physical law
+      Q408891: scientific law
+      Q1293220: physical phenomenon
+      Q1799072: method
+      Q10843872: process
+  # zählen nicht (Lehre 1: aus der GND abgeleitet oder reines Register) – nur Hinweis im Dossier
+  nur_hinweis:
+    kennungen:
+      P7902: Deutsche Biographie (GND) ID      # Indexeintrag für jede GND-Person; Artikel nur mit P1343 NDB/ADB
+      P9964: Kalliope-Verbund (GND) ID         # Personenseite aus der GND; Bestand erst nach Abruf (OK nötig)
+      P14927: LEO-BW person (GND) ID
+      P13627: Niedersächsische Personen ID
+      P9371: FranceArchives agent ID
+      P2381: Academic Tree ID
+      P549: Mathematics Genealogy Project ID
+
+# Kalender: Tagesgenaue Daten vor der Umstellung auf den gregorianischen Kalender → zu_pruefen
+kalender:
+  julianisch_bis:
+    Q34266: {name: Russian Empire, bis: 1918}
+    Q159: {name: Russia, bis: 1918}
+    Q41: {name: Greece, bis: 1923}
+    Q218: {name: Romania, bis: 1919}
+    Q219: {name: Bulgaria, bis: 1916}
+    Q403: {name: Serbia, bis: 1919}

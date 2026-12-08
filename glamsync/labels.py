@@ -8,6 +8,9 @@ als QID. Vorgeschlagen werden nur vorhandene Namen, nie eigene Übersetzungen:
         dazu Regionalsprachen, siehe REGIONAL). Mehrere verschiedene Namen in Landessprachen
         (Belgien nl/fr) → nur Hinweis. Nichtlateinische Schrift zählt nur, wenn es keinen
         lateinischen Namen gibt, und dann nur als Hinweis (mul hilft lateinisch Lesenden wenig).
+        Denkmal-Einträge (MONUMENT_PROPS): Namen aus Denkmallisten beschreiben oft das Gebäude
+        („Ehem. Getreidekasten, heute Bücherei“, „Bürgerhaus“) → Prüfdatei (monument_defect).
+        Nicht, wenn das Item schon ein deutsches und ein französisches Label hat.
         Klammern: Eine deutsche Orts-Klammer am Ende wird aufgelöst („Feuerwehrmuseum (Bamberg)“ →
         „Feuerwehrmuseum Bamberg“); gehört die Klammer zum Ortsnamen („… Falkenberg (Elster)“),
         bleibt der Name. Alle anderen Namen mit Klammern kommen auskommentiert in eine Prüfdatei.
@@ -22,6 +25,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .descriptions import TYPE_WORDS
 from .lang import _non_latin
 from .orgs import Org, name_check, norm_name
 from .registry import name_similarity
@@ -43,7 +47,7 @@ REGIONAL = {
     "Q20": {"se"}, "Q34": {"se", "fi"}, "Q33": {"se"},  # Norwegen, Schweden, Finnland
     "Q40": {"sl", "hr", "hu"},  # Österreich
     "Q36": {"csb", "szl", "de"},  # Polen
-    "Q217": {"hu", "de"}, "Q214": {"hu"}, "Q403": {"hu"},  # Rumänien, Slowakei, Serbien
+    "Q218": {"hu", "de"}, "Q214": {"hu"}, "Q403": {"hu"},  # Rumänien, Slowakei, Serbien
 }
 
 
@@ -100,7 +104,8 @@ class LabelProposal:
     en: str = ""
     en_source: str = ""  # P1448 | europeana
     note: str = ""
-    held: str = ""  # mul-Wert, der erst von Hand zu prüfen ist (Klammer)
+    held: str = ""  # mul-Wert, der erst von Hand zu prüfen ist (Klammer, Denkmal-Bezeichnung)
+    held_reason: str = ""
 
 
 _PAREN_TAIL = re.compile(r"\s*\(([^()]*)\)\s*$")
@@ -125,13 +130,55 @@ def resolve_parentheses(proposals: list[LabelProposal], place_names: dict[str, s
             if base and "(" not in base and inner.casefold() in known:
                 p.mul = base if f" {inner.casefold()}" in f" {base.casefold()}" else f"{base} {inner}"
                 continue
-        p.held, p.mul = p.mul, ""
-        p.note = "; ".join(x for x in (p.note, "Klammer im Namen – mul von Hand prüfen") if x)
+        _hold(p, "Klammer im Namen")
+
+
+def _hold(p: LabelProposal, reason: str) -> None:
+    p.held, p.mul, p.held_reason = p.mul, "", reason
+    p.note = "; ".join(x for x in (p.note, f"{reason} – mul von Hand prüfen") if x)
+
+
+# Denkmaldatenbanken, aus denen Items mit beschreibenden Bezeichnungen angelegt wurden:
+# Österreich (Bundesdenkmalamt), Frankreich (Mérimée)
+MONUMENT_PROPS = ("P2951", "P380", "P3424")  # AT, FR (Mérimée), PL (Denkmalnummer)
+# polnisch „dawny … ob. Muzeum“ (ehemals, jetzt), „dec.“ (Denkmalliste): beschreibt das Bauwerk
+_FORMER_PL = re.compile(r"(?i)\bob\. |\bobecnie\b|\bdec\. |^dawn[aye] ")
+_INSTITUTION = re.compile(r"museum|museen|muséum|musée|bibliothek|bücherei|bibliothèque|médiathèque|archiv|"
+                          r"galerie|sammlung|collection|gedenkstätte|muzeum|bibliotek|archiwum|galeria|skansen",
+                          re.IGNORECASE)
+_ENUMERATION = re.compile(r"[,;:/]| [-–—] ")
+_FORMER_USE = re.compile(r"\b(?:ehem|ehemals|ehemalige[mnrs]?|sog|sogenannte[mnrs]?|heute|dite?)\b|^ancien(?:ne)?s?\b",
+                         re.IGNORECASE)
+# „Backofen im Freilichtmuseum“, „Gemeindeamt und Heimatmuseum“ (nicht: „Heimat- und …“)
+_PARTS = re.compile(r" (?:im|in|mit|samt|avec|dans) |[^-\s] und ")
+_BARE = {w.casefold() for w in TYPE_WORDS.values()} | {"musée", "bibliothèque", "médiathèque", "archives"}
+
+
+def monument_defect(name: str) -> str:
+    """Grund, warum der Name eines Denkmal-Items eher das Bauwerk beschreibt, sonst ''."""
+    if not _INSTITUTION.search(name):
+        return "kein Einrichtungsname"
+    if _FORMER_USE.search(name):
+        return "Angabe zur früheren oder heutigen Nutzung"
+    if _ENUMERATION.search(name) or _PARTS.search(name):
+        return "Aufzählung oder Gebäudeteil"
+    if name.casefold() in _BARE:
+        return "nur die Art"
+    return ""
+
+
+def hold_monuments(proposals: list[LabelProposal], monuments: set[str]) -> None:
+    """mul-Werte von Denkmal-Items (monuments), die keine Eigennamen sind, zur Handprüfung."""
+    for p in proposals:
+        if p.qid in monuments and p.mul and (why := monument_defect(p.mul)):
+            _hold(p, f"Denkmal-Eintrag, {why}")
+        elif p.mul and _FORMER_PL.search(p.mul):
+            _hold(p, "Angabe zur früheren Nutzung im Namen")
 
 
 def held_commands(proposals: list[LabelProposal]) -> list[list[str]]:
     """Auskommentierte Lmul-Befehle der Handprüfung, darüber eine Beschreibungszeile „## …“."""
-    return [[f"## „{p.held}“ – Klammer im Namen", f'#{p.qid}\tLmul\t"{p.held}"'] for p in proposals if p.held]
+    return [[f"## „{p.held}“ – {p.held_reason}", f'#{p.qid}\tLmul\t"{p.held}"'] for p in proposals if p.held]
 
 
 def _native(labels: dict[str, str], langs: set[str]) -> tuple[str, list[str]]:
@@ -172,6 +219,11 @@ def _europeana_en(orgs: list[Org], t: dict) -> tuple[str, str]:
     return "", f"Europeana nur englisch („{en}“), unklar ob Übersetzung – en nicht gesetzt"
 
 
+def has_de_fr(labels: dict[str, str]) -> bool:
+    """Label auf Deutsch und Französisch vorhanden: dann kein Lmul-Vorschlag (gilt für alle Lmul)."""
+    return "de" in labels and "fr" in labels
+
+
 def label_proposals(items: dict[str, dict], official: dict[str, set[str]],
                     europeana: dict[str, list[Org]] | None = None) -> list[LabelProposal]:
     """items: QID → {labels: {sprache: label}, aliases: {sprache: [alias]}, countries: [QID],
@@ -191,8 +243,11 @@ def label_proposals(items: dict[str, dict], official: dict[str, set[str]],
             out.append(p)
             continue
         langs = country_langs(official, p.countries)
-        p.mul, notes = _native(labels, langs)
-        ref = p.mul or next((v for lang, v in labels.items() if _base(lang) in langs and not _non_latin(v)), "")
+        native, notes = _native(labels, langs)
+        p.mul = native
+        if has_de_fr(labels):  # kein Lmul (auch kein mul-Hinweis), wenn de und fr da sind; Len bleibt
+            p.mul, notes = "", []
+        ref = native or next((v for lang, v in labels.items() if _base(lang) in langs and not _non_latin(v)), "")
 
         cands: list[tuple[str, str]] = []
         offs = {norm_name(v): v for v in t.get("official_en", []) if v}

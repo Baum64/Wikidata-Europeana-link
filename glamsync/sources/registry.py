@@ -1,4 +1,5 @@
-"""Register ohne Wikidata-Verknüpfung: Deutsche ISIL-Agentur (P791) und Museen in Österreich (P7917).
+"""Register ohne Wikidata-Verknüpfung: Deutsche ISIL-Agentur (P791) und Museen in Österreich (P7917),
+dazu das französische Museumsregister Muséofile (P539, nur Gegenprobe des Orts).
 
 Beide Quellen enthalten weder QID noch GND. Die Zuordnung zu Wikidata erfolgt daher
 über Name und Website (siehe glamsync/registry.py).
@@ -7,6 +8,12 @@ Beide Quellen enthalten weder QID noch GND. Die Zuordnung zu Wikidata erfolgt da
   (max. 100 Datensätze je Seite, CC0). Enthält nur aktive Sätze.
 - Museen in Österreich: WordPress-API https://museen-in-oesterreich.at/wp-json/wp/v2/museum
   (ACF-Felder murenr, institution, ort, website, lat, long).
+- Muséofile: CSV des französischen Kulturministeriums (Licence Ouverte 2.0), „Musées de France“.
+- Anagrafe delle biblioteche italiane (ICCU): biblioteche.zip (JSON, täglich, CC0), ISIL in jedem Satz.
+- Archives Portal Europe: API /institute/getInstitutes (API-Schlüssel APE_API_KEY), nur Archive, deren
+  Land die Daten als CC0 freigegeben hat; je Archiv Name, Land und repositoryCode (= P7764, meist ISIL).
+- LIBRIS Biblioteksdatabasen (Kungliga biblioteket): JSON-API /api?dump=true (nur aktive Sätze,
+  200 je Seite), Sigel = P13421; Typ, Kommunkod, Koordinaten, Adressen. Keine ISIL im Satz.
 """
 
 from __future__ import annotations
@@ -24,12 +31,15 @@ MURE_API = "https://museen-in-oesterreich.at/wp-json/wp/v2/museum"
 # Schweizer ISIL-Verzeichnis (Nationalbibliothek, opendata.swiss, täglich aktualisiert)
 ISIL_CH_CSV = "https://www.isil.nb.admin.ch/opendata/latest.csv"
 ISIL_CH_DATASET = "https://opendata.swiss/de/dataset/schweizer-isil-verzeichnis"
+# Datei laut https://www.data.gouv.fr/datasets/musees-de-france-base-museofile
+MUSEOFILE_CSV = "https://ministere-culture.s3.sbg.io.cloud.ovh.net/POP/museofile.csv"
+MUSEOFILE_DATASET = "https://www.data.gouv.fr/datasets/musees-de-france-base-museofile"
 
 
 @dataclass
 class RegistryRecord:
-    source: str  # "isil" | "mure"
-    prop: str  # P791 | P7917
+    source: str  # "isil" | "mure" | "museofile"
+    prop: str  # P791 | P7917 | P539
     value: str  # ISIL bzw. M-Nummer
     name: str
     alt_names: list[str] = field(default_factory=list)
@@ -52,9 +62,38 @@ class RegistryRecord:
     phone_local: str = ""  # $f Rufnummer, ggf. mit Durchwahl nach '-'
     email: str = ""  # $k
     opening_hours: str = ""  # 032P $i (Standort), Freitext
+    # Weitere Angaben einzelner Register (ICCU: Status, Typ, ISTAT-Code, Nebenkennungen) für
+    # Neuanlage-Vorschläge und Bericht
+    extra: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+# --- Muséofile (Frankreich) -----------------------------------------------------
+def parse_museofile(text: str) -> list[RegistryRecord]:
+    """CSV mit Trennzeichen „|“; je Museum Nummer, Name, Ort und Postleitzahl."""
+    import csv
+    import io
+
+    records = []
+    for r in csv.DictReader(io.StringIO(text), delimiter="|"):
+        key = (r.get("Identifiant") or "").strip()
+        if not key:
+            continue
+        records.append(RegistryRecord(
+            source="museofile", prop="P539", value=key, name=(r.get("Nom_officiel") or "").strip(),
+            city=(r.get("Ville") or "").strip(), postal_code=(r.get("Code_postal") or "").strip(),
+            country="FR", url=MUSEOFILE_DATASET))
+    return records
+
+
+def fetch_museofile(client: CachedClient) -> list[RegistryRecord]:
+    resp = client.session.get(MUSEOFILE_CSV, timeout=120)
+    resp.raise_for_status()
+    records = parse_museofile(resp.content.decode("utf-8-sig"))
+    log.info("Muséofile: %d Museen", len(records))
+    return records
 
 
 # --- Deutsche ISIL-Agentur ------------------------------------------------------
@@ -182,4 +221,232 @@ def fetch_mure(client: CachedClient) -> list[RegistryRecord]:
             break
         page += 1
     log.info("Museen in Österreich: %d Datensätze", len(records))
+    return records
+
+
+# --- Anagrafe delle biblioteche italiane (ICCU) --------------------------------------
+ICCU_ZIP = "https://opendata.anagrafe.iccu.sbn.it/biblioteche.zip"
+ICCU_RECORD = "https://anagrafe.iccu.sbn.it/isil/{}"
+ICCU_MAX_AGE = 86400  # Datei wird täglich erneuert
+
+
+def _iccu_record(b: dict) -> RegistryRecord | None:
+    ids = b.get("codici-identificativi") or {}
+    isil = normalize_isil(ids.get("isil"))
+    if not isil:
+        return None
+    names = b.get("denominazioni") or {}
+    addr = b.get("indirizzo") or {}
+    comune = addr.get("comune") or {}
+    provincia = addr.get("provincia") or {}
+    coords = addr.get("coordinate") or []
+    contacts = b.get("contatti") or []
+
+    def contact(kind: str) -> list[str]:
+        return [(c.get("valore") or "").strip() for c in contacts if c.get("tipo") == kind and (c.get("valore") or "").strip()]
+
+    alt = [*(names.get("alternative") or []), *(names.get("precedenti") or [])]
+    phones = contact("Telefono")
+    return RegistryRecord(
+        source="iccu", prop="P791", value=isil, name=(names.get("ufficiale") or "").strip(),
+        alt_names=[n.strip() for n in alt if n and n.strip()], city=(comune.get("nome") or "").strip(),
+        country="IT", websites=contact("Url"),
+        lat=coords[0] if len(coords) == 2 else None, lon=coords[1] if len(coords) == 2 else None,
+        url=ICCU_RECORD.format(isil), street=(addr.get("via-piazza") or "").strip(),
+        postal_code=(addr.get("cap") or "").strip(), site_city=(comune.get("nome") or "").strip(),
+        state=(addr.get("regione") or "").strip(),
+        email=next(iter(contact("E-mail")), ""), phone_local=phones[0] if phones else "",
+        extra={
+            "stato": (b.get("stato-registrazione") or "").strip(),
+            "tipologia_funzionale": (b.get("tipologia-funzionale") or "").strip(),
+            "tipologia_amministrativa": (b.get("tipologia-amministrativa") or "").strip(),
+            "ente": (b.get("ente") or "").strip(),
+            "istat": (comune.get("istat") or "").strip(),
+            "provincia": (provincia.get("sigla") or "").strip(),
+            "frazione": (addr.get("frazione") or "").strip(),
+            **{k: (ids.get(k) or "").strip() for k in ("acnp", "rism", "sbn", "cei")},
+        },
+    )
+
+
+def parse_iccu(data: dict) -> list[RegistryRecord]:
+    """biblioteche.json: {"metadati": {...}, "biblioteche": [...]} → ein Datensatz je Bibliothek."""
+    return [r for r in (_iccu_record(b) for b in data.get("biblioteche") or []) if r]
+
+
+def fetch_iccu(client: CachedClient) -> list[RegistryRecord]:
+    """Alle Bibliotheken der Anagrafe, auch geschlossene (Status in extra["stato"]).
+
+    Das ZIP (~2,5 MB) liegt unter data/; es wird höchstens einmal täglich neu geladen
+    (bei --no-cache immer)."""
+    import io
+    import json
+    import time
+    import zipfile
+
+    from ..config import DATA_DIR
+
+    path = DATA_DIR / "iccu_biblioteche.zip"
+    if not (client.use_cache and path.is_file() and time.time() - path.stat().st_mtime < ICCU_MAX_AGE):
+        resp = client.session.get(ICCU_ZIP, timeout=300)
+        resp.raise_for_status()
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(resp.content)
+    with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as z:
+        name = next(n for n in z.namelist() if n.endswith(".json"))
+        data = json.loads(z.read(name).decode("utf-8"))
+    records = parse_iccu(data)
+    log.info("ICCU: %d Bibliotheken (Stand %s)", len(records), (data.get("metadati") or {}).get("data-estrazione"))
+    return records
+
+
+# --- LIBRIS Biblioteksdatabasen (Schweden) -------------------------------------------
+LIBRIS_API = "https://biblioteksdatabasen.libris.kb.se/api"
+LIBRIS_RECORD = "https://biblioteksdatabasen.libris.kb.se/library/{}/"
+LIBRIS_PAGE = 200  # feste Seitengröße der API
+# Adressarten in der Reihenfolge, in der sie für Ort und Anschrift gelten: Besuch, Statistik, allgemein
+LIBRIS_ADDRESS = ("vis", "stat", "gen")
+
+
+def _libris_record(lib: dict) -> RegistryRecord | None:
+    from urllib.parse import quote
+
+    sigel = (lib.get("sigel") or "").strip()
+    if not sigel:
+        return None
+    by_type: dict[str, list[dict]] = {}
+    for a in lib.get("address") or []:
+        by_type.setdefault(a.get("address_type") or "", []).append(a)
+    addrs = [a for t in LIBRIS_ADDRESS for a in by_type.get(t, [])]
+
+    def s(a: dict, k: str) -> str:
+        return (a.get(k) or "").strip()
+
+    city = next((s(a, "city") for a in addrs if s(a, "city")), "")
+    full = next((a for a in addrs if s(a, "street") and s(a, "zip_code") and s(a, "city")), None)
+    name = (lib.get("name") or "").strip()
+    alt = (lib.get("alt_name") or "").strip()
+    lat, lon = lib.get("latitude"), lib.get("longitude")
+    coords = isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and bool(lat) and bool(lon)
+    kommun = (lib.get("municipality_code") or "").strip()
+    url = (lib.get("url") or "").strip()
+    org = lib.get("organisation") or {}
+    return RegistryRecord(
+        source="libris", prop="P13421", value=sigel, name=name,
+        alt_names=[alt] if alt and alt != name else [], city=city,
+        country=(lib.get("country_code") or "").upper(), websites=[url] if url else [],
+        lat=float(lat) if coords else None, lon=float(lon) if coords else None,
+        url=LIBRIS_RECORD.format(quote(sigel)),
+        street=s(full, "street") if full else "", postal_code=s(full, "zip_code") if full else "",
+        site_city=s(full, "city") if full else city,
+        email=next((s(a, "email") for a in by_type.get("gen", []) if s(a, "email")), ""),
+        extra={
+            "alive": bool(lib.get("alive")),
+            "typ": (lib.get("type") or "").strip(),
+            "bibliotekstyp": (lib.get("library_type") or "").strip(),
+            "undertyp": (lib.get("library_subtype") or "").strip(),
+            "kommun": kommun if len(kommun) == 4 and kommun.isdigit() else "",
+            "lan": (lib.get("county") or "").strip(),
+            "organisation": (org.get("name") or "").strip(),
+            "sigel_alt": (lib.get("sigel_old") or "").strip(),
+            "sigel_neu": (lib.get("sigel_new") or "").strip(),
+        },
+    )
+
+
+def parse_libris(libraries: list[dict]) -> list[RegistryRecord]:
+    seen: set[str] = set()
+    out = []
+    for lib in libraries:
+        r = _libris_record(lib)
+        if r and r.value not in seen:
+            seen.add(r.value)
+            out.append(r)
+    return out
+
+
+def fetch_libris(client: CachedClient) -> list[RegistryRecord]:
+    """Alle aktiven Bibliotheken der Biblioteksdatabasen (Gesamtabzug, alle Länder), seitenweise à 200.
+
+    Der Abzug enthält nur aktive Sätze; geschlossene liefert fetch_libris_sigel einzeln."""
+    libraries: list[dict] = []
+    start = 0
+    while True:
+        page = client.get_json(LIBRIS_API, params={"dump": "true", "start": start})
+        batch = page.get("libraries") or []
+        if not batch:
+            break
+        libraries += batch
+        start += len(batch)
+        if (start // LIBRIS_PAGE) % 5 == 0:
+            log.info("LIBRIS: %d Bibliotheken geladen", start)
+    records = parse_libris(libraries)
+    log.info("LIBRIS: %d aktive Bibliotheken", len(records))
+    return records
+
+
+def fetch_libris_sigel(client: CachedClient, sigels: list[str]) -> dict[str, RegistryRecord]:
+    """Einzelabfrage je Sigel (auch geschlossene Bibliotheken) → {Sigel: Satz}; unbekannte fehlen."""
+    out = {}
+    for sigel in sigels:
+        page = client.get_json(LIBRIS_API, params={"sigel": sigel})
+        for r in parse_libris(page.get("libraries") or []):
+            if r.value.upper() == sigel.upper():
+                out[sigel] = r
+    return out
+
+
+# --- Archives Portal Europe ----------------------------------------------------------
+APE_API ="https://api.archivesportaleurope.net/ApeApi/services/institute/getInstitutes"
+APE_MEDIA = "application/vnd.ape-v5+json"
+APE_RECORD = "https://www.archivesportaleurope.net/directory/-/dir/ai/code/{}"
+APE_PAGE = 50  # Höchstwert der API
+
+
+def _ape_record(inst: dict) -> RegistryRecord | None:
+    code = (inst.get("repositoryCode") or "").strip()
+    if not code:
+        return None
+    isil = normalize_isil(code)  # meist eine ISIL; sonst ein Code des Portals
+    return RegistryRecord(
+        source="ape", prop="P7764", value=code, name=(inst.get("name") or "").strip(),
+        country=(inst.get("country") or "").strip(), url=APE_RECORD.format(code),
+        extra={"ape_id": inst.get("id"), "country_id": inst.get("countryId"), "isil": isil or "",
+               "dokumente": inst.get("totalDocs")},
+    )
+
+
+def parse_ape(pages: list[dict]) -> list[RegistryRecord]:
+    seen: set[str] = set()
+    out = []
+    for page in pages:
+        for inst in page.get("institutes") or []:
+            r = _ape_record(inst)
+            if r and r.value not in seen:
+                seen.add(r.value)
+                out.append(r)
+    return out
+
+
+def fetch_ape(client: CachedClient, api_key: str | None) -> list[RegistryRecord]:
+    """Alle Archive mit offenen Daten (CC0) aus dem Archives Portal Europe, seitenweise à 50."""
+    import json
+
+    if not api_key:
+        raise SystemExit("Archives Portal Europe: kein API-Schlüssel. Bitte APE_API_KEY in .env eintragen "
+                         "(Registrierung: https://www.archivesportaleurope.net/get-api-key).")
+    headers = {"APIkey": api_key, "Content-Type": APE_MEDIA, "Accept": APE_MEDIA}
+    pages, start = [], 0
+    while True:
+        page = client.post_json(APE_API, data=json.dumps({"count": APE_PAGE, "startIndex": start}),
+                                headers=headers, cache_tag="ape")
+        pages.append(page)
+        total = int(page.get("totalResults") or 0)
+        start += APE_PAGE
+        if not page.get("institutes") or start >= total:
+            break
+        if (start // APE_PAGE) % 20 == 0:
+            log.info("Archives Portal Europe: %d/%d", start, total)
+    records = parse_ape(pages)
+    log.info("Archives Portal Europe: %d Archive mit Code", len(records))
     return records

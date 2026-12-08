@@ -1,0 +1,5648 @@
+# Vom Tool erzeugt (python -m glamsync scientists props) – nicht von Hand ändern.
+# Ausnahmen gehören in config/naturwissenschaft.yaml (europa).
+stand: '2026-12-08'
+abfrage_historisch: "SELECT DISTINCT ?st ?l ?start ?end ?via ?capc WHERE {\n  ?st wdt:P31 ?cls . ?cls wdt:P279*\
+  \ wd:Q3024240 .\n  ?st wdt:P576 ?end . FILTER(YEAR(?end) >= 1800)\n  OPTIONAL { ?st wdt:P571 ?start }\n  { ?st\
+  \ wdt:P30 wd:Q46 . BIND(\"P30\" AS ?via) }\n  UNION { VALUES ?capc { <heutige Staaten der Liste> } ?st wdt:P36\
+  \ ?cap . ?cap wdt:P17 ?capc . BIND(\"P36\" AS ?via) }\n  OPTIONAL { ?st rdfs:label ?l FILTER(LANG(?l) = \"de\"\
+  ) }\n}"
+heutig:
+  Q222:
+    name: Albanien
+    grenzfall: ''
+  Q228:
+    name: Andorra
+    grenzfall: ''
+  Q184:
+    name: Belarus
+    grenzfall: ''
+  Q31:
+    name: Belgien
+    grenzfall: ''
+  Q225:
+    name: Bosnien und Herzegowina
+    grenzfall: ''
+  Q219:
+    name: Bulgarien
+    grenzfall: ''
+  Q183:
+    name: Deutschland
+    grenzfall: ''
+  Q35:
+    name: Dänemark
+    grenzfall: ''
+  Q191:
+    name: Estland
+    grenzfall: ''
+  Q33:
+    name: Finnland
+    grenzfall: ''
+  Q142:
+    name: Frankreich
+    grenzfall: ''
+  Q230:
+    name: Georgien
+    grenzfall: kaukasus
+  Q41:
+    name: Griechenland
+    grenzfall: ''
+  Q27:
+    name: Irland
+    grenzfall: ''
+  Q189:
+    name: Island
+    grenzfall: ''
+  Q38:
+    name: Italien
+    grenzfall: ''
+  Q232:
+    name: Kasachstan
+    grenzfall: asiatisch_pruefen
+  Q1246:
+    name: Kosovo
+    grenzfall: ''
+  Q224:
+    name: Kroatien
+    grenzfall: ''
+  Q756617:
+    name: Königreich Dänemark
+    grenzfall: ''
+  Q29999:
+    name: Königreich der Niederlande
+    grenzfall: ''
+  Q211:
+    name: Lettland
+    grenzfall: ''
+  Q347:
+    name: Liechtenstein
+    grenzfall: ''
+  Q37:
+    name: Litauen
+    grenzfall: ''
+  Q32:
+    name: Luxemburg
+    grenzfall: ''
+  Q233:
+    name: Malta
+    grenzfall: ''
+  Q217:
+    name: Moldau
+    grenzfall: ''
+  Q235:
+    name: Monaco
+    grenzfall: ''
+  Q236:
+    name: Montenegro
+    grenzfall: ''
+  Q55:
+    name: Niederlande
+    grenzfall: ''
+  Q221:
+    name: Nordmazedonien
+    grenzfall: ''
+  Q20:
+    name: Norwegen
+    grenzfall: ''
+  Q36:
+    name: Polen
+    grenzfall: ''
+  Q45:
+    name: Portugal
+    grenzfall: ''
+  Q218:
+    name: Rumänien
+    grenzfall: ''
+  Q159:
+    name: Russland
+    grenzfall: asiatisch_pruefen
+  Q238:
+    name: San Marino
+    grenzfall: ''
+  Q34:
+    name: Schweden
+    grenzfall: ''
+  Q39:
+    name: Schweiz
+    grenzfall: ''
+  Q403:
+    name: Serbien
+    grenzfall: ''
+  Q214:
+    name: Slowakei
+    grenzfall: ''
+  Q215:
+    name: Slowenien
+    grenzfall: ''
+  Q29:
+    name: Spanien
+    grenzfall: ''
+  Q213:
+    name: Tschechien
+    grenzfall: ''
+  Q43:
+    name: Türkei
+    grenzfall: TR
+  Q212:
+    name: Ukraine
+    grenzfall: ''
+  Q28:
+    name: Ungarn
+    grenzfall: ''
+  Q237:
+    name: Vatikanstadt
+    grenzfall: ''
+  Q145:
+    name: Vereinigtes Königreich
+    grenzfall: ''
+  Q229:
+    name: Zypern
+    grenzfall: ''
+  Q40:
+    name: Österreich
+    grenzfall: ''
+  Q399:
+    name: Armenien
+    grenzfall: kaukasus
+  Q227:
+    name: Aserbaidschan
+    grenzfall: kaukasus
+historisch:
+  Q1540575:
+    name: Gozo
+    von: 1798
+    bis: 1800
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q233
+    grenzfall: ''
+  Q12844379:
+    name: ''
+    von: 1747
+    bis: 1801
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q328001:
+    name: Bistum Toul
+    von: 1048
+    bis: 1801
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q458264:
+    name: Grafschaft Saarbrücken
+    von: 1080
+    bis: 1801
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q1794352:
+    name: Kurtrier
+    von: 898
+    bis: 1801
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q161885:
+    name: Königreich Großbritannien
+    von: 1707
+    bis: 1801
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q145
+    grenzfall: ''
+  Q215530:
+    name: Königreich Irland
+    von: 1542
+    bis: 1801
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q27
+    grenzfall: ''
+  Q282475:
+    name: Königreich Kartlien-Kachetien
+    von: 1762
+    bis: 1801
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q701983:
+    name: Pfalz-Zweibrücken
+    von: 1444
+    bis: 1801
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q2629137:
+    name: Reichsstadt Aachen
+    von: 1306
+    bis: 1801
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q992220:
+    name: Republik Etrurien
+    von: 1799
+    bis: 1801
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q213353:
+    name: Cisalpinische Republik
+    von: 1797
+    bis: 1802
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q17540123:
+    name: Erfurter Staat
+    von: null
+    bis: 1802
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q649192:
+    name: Fürstbistum Paderborn
+    von: 1281
+    bis: 1802
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q318987:
+    name: Hochstift Eichstätt
+    von: 1305
+    bis: 1802
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q302454:
+    name: Piemontesische Republik
+    von: 1800
+    bis: 1802
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q2907860:
+    name: ''
+    von: 1442
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q1401611:
+    name: ''
+    von: 1706
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q115576895:
+    name: ''
+    von: 1276
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q701614:
+    name: Erzstift Salzburg
+    von: 1278
+    bis: 1803
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q17353855:
+    name: Freie Reichsstadt Mühlhausen
+    von: 1135
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q319586:
+    name: Fürstbistum Basel
+    von: 1032
+    bis: 1803
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q477035:
+    name: Fürstbistum Osnabrück
+    von: 1225
+    bis: 1803
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q574644:
+    name: Fürstbistum Speyer
+    von: 888
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q206696:
+    name: Helvetische Republik
+    von: 1798
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q39
+    grenzfall: ''
+  Q657241:
+    name: Herzogtum Westfalen
+    von: 1180
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2227570:
+    name: Herzogtum Württemberg
+    von: 1495
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q173863:
+    name: Hochstift Augsburg
+    von: 888
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q561334:
+    name: Hochstift Bamberg
+    von: 1007
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q13496558:
+    name: Hochstift Brixen
+    von: 1027
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q259511:
+    name: Hochstift Freising
+    von: 1294
+    bis: 1803
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q1622364:
+    name: Hochstift Hildesheim
+    von: 1235
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q527527:
+    name: Hochstift Lübeck
+    von: 1160
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q697254:
+    name: Hochstift Münster
+    von: 1180
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q884763:
+    name: Hochstift Passau
+    von: 1217
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q771332:
+    name: Hochstift Straßburg
+    von: 982
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q1231403:
+    name: Hochstift Trient
+    von: 1027
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q13427044:
+    name: Hochstift Würzburg
+    von: 1168
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q7904317:
+    name: Kurköln
+    von: 953
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q284667:
+    name: Kurmainz
+    von: 780
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q22880:
+    name: Kurpfalz
+    von: 1085
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q168651:
+    name: Landgrafschaft Hessen-Kassel
+    von: 1567
+    bis: 1803
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q20011161:
+    name: Markgrafschaft Baden
+    von: 1771
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q5499881:
+    name: Reichsstadt Ulm
+    von: 1181
+    bis: 1803
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q58296:
+    name: Erste Französische Republik
+    von: 1792
+    bis: 1804
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q877619:
+    name: Französisches Konsulat
+    von: 1799
+    bis: 1804
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q517940:
+    name: Grafschaft Sponheim
+    von: null
+    bis: 1804
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q4159675:
+    name: ''
+    von: 1747
+    bis: 1805
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q25543051:
+    name: ''
+    von: 1747
+    bis: 1805
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q399
+    grenzfall: kaukasus
+  Q454805:
+    name: Deutschordensballei An der Etsch und im Gebirge
+    von: 1260
+    bis: 1805
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q537503:
+    name: Fürstentum Piombino
+    von: 1398
+    bis: 1805
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q130752852:
+    name: Grafschaft Hohenberg
+    von: 1100
+    bis: 1805
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q47261:
+    name: Herzogtum Bayern
+    von: 907
+    bis: 1805
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q723118:
+    name: Italienische Republik
+    von: 1802
+    bis: 1805
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q1740536:
+    name: Khanat Gandscha
+    von: 1747
+    bis: 1805
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q256961:
+    name: Kurfürstentum Bayern
+    von: 1623
+    bis: 1805
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q659312:
+    name: Ligurische Republik
+    von: 1797
+    bis: 1805
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q1235720:
+    name: Lucchesische Republik
+    von: 1160
+    bis: 1805
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q3802443:
+    name: ''
+    von: 1673
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q522166:
+    name: ''
+    von: 1718
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q13134747:
+    name: ''
+    von: 1801
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q55
+    grenzfall: ''
+  Q188553:
+    name: Batavische Republik
+    von: 1795
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q55
+    grenzfall: ''
+  Q42199:
+    name: Fürstentum Ansbach
+    von: 1486
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q474421:
+    name: Fürstentum Fürstenberg
+    von: 1218
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q118177298:
+    name: Fürstentum Hohenlohe
+    von: 1757
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q541181:
+    name: Fürstentum Leiningen
+    von: null
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q3403552:
+    name: Fürstentum Nassau-Orange-Fulda
+    von: 1803
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q700198:
+    name: Grafschaft Mark
+    von: 1160
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q12817455:
+    name: Grafschaft Nassau
+    von: 1160
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q12548:
+    name: Heiliges Römisches Reich
+    von: 962
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    - Q213
+    - Q40
+    grenzfall: ''
+  Q151095:
+    name: Herzogtum Berg
+    von: 1380
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q556263:
+    name: Herzogtum Braunschweig-Lüneburg
+    von: 1235
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q705240:
+    name: Hohenlohe
+    von: 1450
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q1740533:
+    name: Khanat Baku
+    von: 1735
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q1740529:
+    name: Khanat Derbent
+    von: 1747
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q637238:
+    name: Kurfürstentum Baden
+    von: 1803
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q156199:
+    name: Kurfürstentum Sachsen
+    von: 1356
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2172530:
+    name: Kurfürstentum Württemberg
+    von: 1803
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q838931:
+    name: Königreich Italien
+    von: 961
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q693551:
+    name: Landgrafschaft Hessen-Darmstadt
+    von: 1567
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q148499:
+    name: Mark Brandenburg
+    von: 1157
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q175211:
+    name: Regnum Teutonicum
+    von: 843
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q117020:
+    name: Reichsstadt Nürnberg
+    von: 1219
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2217794:
+    name: Reichsstadt Weißenburg im Nordgau
+    von: 1241
+    bis: 1806
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q208169:
+    name: Republik Ragusa
+    von: 1358
+    bis: 1806
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q5404684:
+    name: ''
+    von: 1310
+    bis: 1807
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q573290:
+    name: Grafschaft Ravensberg
+    von: 1140
+    bis: 1807
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q100594799:
+    name: Kurfürstentum Hessen
+    von: 1803
+    bis: 1807
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q223793:
+    name: Königreich Etrurien
+    von: 1801
+    bis: 1807
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q1077630:
+    name: Republik der Ionischen Inseln
+    von: 1800
+    bis: 1807
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q881030:
+    name: Grafschaft Tecklenburg
+    von: null
+    bis: 1808
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q675127:
+    name: Pfalz-Neuburg
+    von: 1505
+    bis: 1808
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q454436:
+    name: Pfalz-Sulzbach
+    von: 1557
+    bis: 1808
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q138824509:
+    name: ''
+    von: 1809
+    bis: 1809
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q696651:
+    name: Herzogtum Sachsen-Eisenach
+    von: 1596
+    bis: 1809
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q315667:
+    name: Herzogtum Sachsen-Weimar
+    von: 1572
+    bis: 1809
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q569202:
+    name: Fürstentum Aschaffenburg
+    von: 1803
+    bis: 1810
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q34762:
+    name: Fürstentum Bayreuth
+    von: 1486
+    bis: 1810
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q701969:
+    name: Fürstentum Regensburg
+    von: 1803
+    bis: 1810
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q1760473:
+    name: Herrschaft von Abchasien
+    von: 1463
+    bis: 1810
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q508488:
+    name: Herzogtum Arenberg-Meppen
+    von: 1803
+    bis: 1810
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q1740542:
+    name: Khanat Quba
+    von: 1680
+    bis: 1810
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q212278:
+    name: Königreich Holland
+    von: 1806
+    bis: 1810
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q55
+    grenzfall: ''
+  Q1069959:
+    name: Königreich Imeretien
+    von: 1260
+    bis: 1810
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q1398212:
+    name: Republik Wallis
+    von: 1802
+    bis: 1810
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q39
+    grenzfall: ''
+  Q19837669:
+    name: Fürstentum Salm
+    von: 1802
+    bis: 1811
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q570522:
+    name: Salm-Salm
+    von: 1574
+    bis: 1811
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q25536394:
+    name: ''
+    von: 1812
+    bis: 1812
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q37
+    grenzfall: ''
+  Q4247822:
+    name: ''
+    von: 1400
+    bis: 1812
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q11750526:
+    name: ''
+    von: 1812
+    bis: 1812
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q211
+    grenzfall: ''
+  Q1843786:
+    name: Anhalt-Bernburg-Schaumburg-Hoym
+    von: 1718
+    bis: 1812
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q3571951:
+    name: ''
+    von: 1138
+    bis: 1813
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q1709185:
+    name: ''
+    von: 1808
+    bis: 1813
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q4208754:
+    name: ''
+    von: 501
+    bis: 1813
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q16086793:
+    name: ''
+    von: 1804
+    bis: 1813
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q249428:
+    name: Großherzogtum Berg
+    von: 1806
+    bis: 1813
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q704312:
+    name: Großherzogtum Frankfurt
+    von: 1810
+    bis: 1813
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q153943:
+    name: Königreich Westphalen
+    von: 1807
+    bis: 1813
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2212651:
+    name: Salm-Horstmar
+    von: 1803
+    bis: 1813
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2597352:
+    name: ''
+    von: 1814
+    bis: 1814
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q20
+    grenzfall: ''
+  Q1995553:
+    name: ''
+    von: 1805
+    bis: 1814
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q109853245:
+    name: ''
+    von: 1436
+    bis: 1814
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q62651:
+    name: Dänemark-Norwegen
+    von: 1536
+    bis: 1814
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q20
+    - Q35
+    grenzfall: ''
+  Q531497:
+    name: Fürstentum Erfurt
+    von: 1806
+    bis: 1814
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q530428:
+    name: Fürstentum von der Leyen
+    von: 1806
+    bis: 1814
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q698089:
+    name: Großherzogtum Würzburg
+    von: 1806
+    bis: 1814
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q706018:
+    name: Kurfürstentum Braunschweig-Lüneburg
+    von: 1692
+    bis: 1814
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q223936:
+    name: Königreich Italien
+    von: 1805
+    bis: 1814
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q901974:
+    name: Republik Danzig
+    von: 1807
+    bis: 1814
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q339952:
+    name: ''
+    von: 1702
+    bis: 1815
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q16595757:
+    name: ''
+    von: 1814
+    bis: 1815
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q71084:
+    name: Erstes Kaiserreich
+    von: 1804
+    bis: 1815
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q830084:
+    name: Fürstentum Braunschweig-Wolfenbüttel
+    von: 1269
+    bis: 1815
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q13816636:
+    name: Fürstentum Isenburg
+    von: 1806
+    bis: 1815
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q3921986:
+    name: Fürstentum Ponte Corvo
+    von: 1806
+    bis: 1815
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q684501:
+    name: Herzogtum Glogau
+    von: 1177
+    bis: 1815
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q11024667:
+    name: Herzogtum Mecklenburg-Schwerin
+    von: 1701
+    bis: 1815
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q152115:
+    name: Herzogtum Warschau
+    von: 1807
+    bis: 1815
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q48779892:
+    name: Königreich Neapel (Napoleonisch)
+    von: 1806
+    bis: 1815
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q23366230:
+    name: Republik Genf
+    von: 1534
+    bis: 1815
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q39
+    grenzfall: ''
+  Q682318:
+    name: Schwedisch-Pommern
+    von: 1648
+    bis: 1815
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    - Q36
+    grenzfall: ''
+  Q774783:
+    name: Souveränes Fürstentum der Vereinigten Niederlande
+    von: 1813
+    bis: 1815
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q55
+    grenzfall: ''
+  Q698048:
+    name: Grafschaft Isenburg
+    von: 1100
+    bis: 1816
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q699923:
+    name: Illyrische Provinzen
+    von: 1809
+    bis: 1816
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q215
+    grenzfall: ''
+  Q173065:
+    name: Königreich Neapel
+    von: 1282
+    bis: 1816
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q188586:
+    name: Königreich Sizilien
+    von: 1130
+    bis: 1816
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q706553:
+    name: Grafschaft Nizza
+    von: 1388
+    bis: 1818
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q23501351:
+    name: ''
+    von: 1747
+    bis: 1819
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q1703449:
+    name: Khanat Scheki
+    von: 1743
+    bis: 1819
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q965466:
+    name: Khanat Schirwan
+    von: 1748
+    bis: 1820
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q18450904:
+    name: Hessen-Hanau
+    von: 1760
+    bis: 1821
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q1636212:
+    name: Khanat Karabach
+    von: 1748
+    bis: 1822
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q903779:
+    name: Vereinigtes Königreich von Portugal, Brasilien und den Algarven
+    von: 1815
+    bis: 1822
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q45
+    grenzfall: ''
+  Q694594:
+    name: Bremen-Verden
+    von: 1648
+    bis: 1823
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q543090:
+    name: Reuß-Ebersdorf
+    von: 1678
+    bis: 1824
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2640598:
+    name: Kabarda
+    von: null
+    bis: 1825
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q700663:
+    name: Sachsen-Coburg-Saalfeld
+    von: 1699
+    bis: 1825
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q675085:
+    name: Herzogtum Sachsen-Gotha-Altenburg
+    von: 1680
+    bis: 1826
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q281005:
+    name: Herzogtum Sachsen-Hildburghausen
+    von: 1680
+    bis: 1826
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2393278:
+    name: Republik Cospaia
+    von: 1441
+    bis: 1826
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q30890129:
+    name: ''
+    von: null
+    bis: 1827
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q113408131:
+    name: ''
+    von: null
+    bis: 1827
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q2348016:
+    name: Reichshof Lustenau
+    von: 1790
+    bis: 1827
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q40
+    grenzfall: ''
+  Q210198:
+    name: Khanat Jerewan
+    von: 1747
+    bis: 1828
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q399
+    grenzfall: kaukasus
+  Q1634940:
+    name: Khanat Nachitschewan
+    von: 1747
+    bis: 1828
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q1546773:
+    name: Khanat Talysch
+    von: 1747
+    bis: 1828
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q2195101:
+    name: ''
+    von: 1490
+    bis: 1829
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q933592:
+    name: Herzogtum Massa und Carrara
+    von: 1473
+    bis: 1829
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q207162:
+    name: Restauration
+    von: 1815
+    bis: 1830
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q3968612:
+    name: ''
+    von: 1831
+    bis: 1831
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q11750128:
+    name: ''
+    von: 1830
+    bis: 1831
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q528546:
+    name: Erste Hellenische Republik
+    von: 1822
+    bis: 1832
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q15238138:
+    name: ''
+    von: 1814
+    bis: 1833
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q1796198:
+    name: Königreich Córdoba (Krone Kastilien)
+    von: 1236
+    bis: 1833
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q303421:
+    name: Königreich Galicien
+    von: 410
+    bis: 1833
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    - Q45
+    grenzfall: ''
+  Q1796202:
+    name: Königreich Granada
+    von: 1492
+    bis: 1833
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q1617495:
+    name: Königreich Jaén
+    von: 1246
+    bis: 1833
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q179293:
+    name: Königreich Kastilien
+    von: 1065
+    bis: 1833
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q175276:
+    name: Königreich León
+    von: 910
+    bis: 1833
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q1164500:
+    name: Königreich Murcia
+    von: 1258
+    bis: 1833
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q1796239:
+    name: Königreich Sevilla (Krone Kastilien)
+    von: 1248
+    bis: 1833
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q2301372:
+    name: Königreich Toledo
+    von: 1085
+    bis: 1833
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q4073209:
+    name: ''
+    von: 1732
+    bis: 1839
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q4401190:
+    name: ''
+    von: 601
+    bis: 1839
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q15864:
+    name: Königreich der Vereinigten Niederlande
+    von: 1815
+    bis: 1839
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q31
+    - Q55
+    grenzfall: ''
+  Q4249540:
+    name: ''
+    von: 1747
+    bis: 1841
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q200262:
+    name: Königreich Navarra
+    von: 1162
+    bis: 1841
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q4199295:
+    name: ''
+    von: 1604
+    bis: 1844
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    - Q227
+    grenzfall: asiatisch_pruefen,kaukasus
+  Q129799:
+    name: Bökey-Horde
+    von: 1801
+    bis: 1845
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q232
+    grenzfall: asiatisch_pruefen
+  Q501303:
+    name: Republik Krakau
+    von: 1815
+    bis: 1846
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q1433867:
+    name: Kasachen-Khanat
+    von: 1465
+    bis: 1847
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q232
+    grenzfall: asiatisch_pruefen
+  Q9325195:
+    name: ''
+    von: 1848
+    bis: 1848
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q55599391:
+    name: ''
+    von: 1324
+    bis: 1848
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q58202:
+    name: Julimonarchie
+    von: 1830
+    bis: 1848
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q18331029:
+    name: ''
+    von: 1849
+    bis: 1849
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q30890672:
+    name: ''
+    von: 1848
+    bis: 1849
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q95433182:
+    name: ''
+    von: 1848
+    bis: 1849
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q214
+    grenzfall: ''
+  Q18285930:
+    name: Deutsches Reich 1848/1849
+    von: 1848
+    bis: 1849
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q1117051:
+    name: Königreich Illyrien
+    von: 1816
+    bis: 1849
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q215
+    grenzfall: ''
+  Q2037576:
+    name: Repubblica di San Marco
+    von: 1848
+    bis: 1849
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q1072140:
+    name: Römische Republik
+    von: 1849
+    bis: 1849
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q673865:
+    name: Fürstentum Hohenzollern-Hechingen
+    von: 1576
+    bis: 1850
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q157013:
+    name: Fürstentum Hohenzollern-Sigmaringen
+    von: 1576
+    bis: 1850
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q570702:
+    name: Fürstentum Neisse
+    von: 1290
+    bis: 1850
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q3324486:
+    name: Fürstbistum Montenegro
+    von: 1516
+    bis: 1852
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q236
+    grenzfall: ''
+  Q58326:
+    name: Zweite Französische Republik
+    von: 1848
+    bis: 1852
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q278874:
+    name: Anhalt-Dessau
+    von: 1396
+    bis: 1853
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q10957559:
+    name: Fürstentum Moldau
+    von: 1346
+    bis: 1859
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q389004:
+    name: Fürstentum Walachei
+    von: 1330
+    bis: 1859
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q252580:
+    name: Herzogtum Modena
+    von: 1452
+    bis: 1859
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q165040:
+    name: Herzogtum Parma
+    von: 1545
+    bis: 1859
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q2088141:
+    name: Kaukasisches Imamat
+    von: 1828
+    bis: 1859
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q4208290:
+    name: ''
+    von: 1642
+    bis: 1860
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q154849:
+    name: Großherzogtum Toskana
+    von: 1569
+    bis: 1860
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q426025:
+    name: Herzogtum Savoyen
+    von: 1416
+    bis: 1860
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    - Q38
+    grenzfall: ''
+  Q2268597:
+    name: Vereinigte Provinzen von Mittelitalien
+    von: 1859
+    bis: 1860
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q165154:
+    name: Königreich Sardinien
+    von: 1324
+    bis: 1861
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q2577303:
+    name: Königreich Sardinien (1720-1861)
+    von: 1720
+    bis: 1861
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q180393:
+    name: Königreich beider Sizilien
+    von: 1738
+    bis: 1861
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q686965:
+    name: Anhalt-Bernburg
+    von: 1252
+    bis: 1863
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q264970:
+    name: Anhalt-Köthen
+    von: 1396
+    bis: 1863
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q2450154:
+    name: ''
+    von: 1101
+    bis: 1864
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q4251265:
+    name: ''
+    von: 1812
+    bis: 1864
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q95467887:
+    name: ''
+    von: 1049
+    bis: 1864
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q43
+    grenzfall: TR
+  Q878461:
+    name: Dänischer Gesamtstaat
+    von: 1814
+    bis: 1864
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q35
+    grenzfall: ''
+  Q1063498:
+    name: Republik der Ionischen Inseln
+    von: 1815
+    bis: 1864
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q704300:
+    name: Freie Stadt Frankfurt
+    von: 1372
+    bis: 1866
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q376009:
+    name: Herzogtum Limburg
+    von: 1839
+    bis: 1866
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q55
+    grenzfall: ''
+  Q836680:
+    name: Herzogtum Nassau
+    von: 1806
+    bis: 1866
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q529605:
+    name: Kurfürstentum Hessen
+    von: 1814
+    bis: 1866
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q164079:
+    name: Königreich Hannover
+    von: 1814
+    bis: 1866
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q209857:
+    name: Königreich Lombardo-Venetien
+    von: 1815
+    bis: 1866
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q1615766:
+    name: Landgrafschaft Hessen-Philippsthal-Barchfeld
+    von: 1721
+    bis: 1866
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2043564:
+    name: ''
+    von: 1200
+    bis: 1867
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q3113481:
+    name: Großfürstentum Siebenbürgen
+    von: 1711
+    bis: 1867
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q704288:
+    name: Herzogtum Holstein
+    von: 1474
+    bis: 1867
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q131964:
+    name: Kaisertum Österreich
+    von: 1804
+    bis: 1867
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q40
+    grenzfall: ''
+  Q253094:
+    name: Königreich Ungarn
+    von: 1526
+    bis: 1867
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q214
+    - Q28
+    grenzfall: ''
+  Q953432:
+    name: Couto Misto
+    von: 1000
+    bis: 1868
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q170174:
+    name: Kirchenstaat
+    von: 754
+    bis: 1870
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q150981:
+    name: Norddeutscher Bund
+    von: 1867
+    bis: 1870
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2037501:
+    name: Republik von Ploiești
+    von: 1870
+    bis: 1870
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q71092:
+    name: Zweites Kaiserreich
+    von: 1852
+    bis: 1870
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q116719481:
+    name: ''
+    von: 1873
+    bis: 1873
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q42346134:
+    name: Katalanischer Staat
+    von: 1873
+    bis: 1873
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q3399982:
+    name: Königreich Spanien
+    von: 1700
+    bis: 1873
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q497777:
+    name: Erste Spanische Republik
+    von: 1873
+    bis: 1874
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q313175:
+    name: Herzogtum Sachsen-Lauenburg
+    von: 1296
+    bis: 1876
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q3028514:
+    name: Königreich Tahiti
+    von: 1788
+    bis: 1880
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q958291:
+    name: Fürstentum Rumänien
+    von: 1859
+    bis: 1881
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q684030:
+    name: Fürstentum Serbien
+    von: 1815
+    bis: 1882
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q105582386:
+    name: ''
+    von: 1749
+    bis: 1884
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q39
+    grenzfall: ''
+  Q534894:
+    name: Herzogtum Oels
+    von: 1313
+    bis: 1884
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q16187935:
+    name: ''
+    von: 1364
+    bis: 1889
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q1771831:
+    name: Republik Kruševo
+    von: 1903
+    bis: 1903
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q221
+    grenzfall: ''
+  Q2353476:
+    name: Strandscha-Republik
+    von: 1903
+    bis: 1903
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q219
+    grenzfall: ''
+  Q750823:
+    name: ''
+    von: 1905
+    bis: 1905
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q4325153:
+    name: ''
+    von: 1905
+    bis: 1905
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q62589:
+    name: Union zwischen Schweden und Norwegen
+    von: 1814
+    bis: 1905
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q20
+    - Q34
+    grenzfall: ''
+  Q12739306:
+    name: ''
+    von: 1906
+    bis: 1906
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q217
+    grenzfall: ''
+  Q2028318:
+    name: Gurische Republik
+    von: 1902
+    bis: 1906
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q4338940:
+    name: Republik von Ostrowiec
+    von: 1905
+    bis: 1906
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q815731:
+    name: Fürstentum Bulgarien
+    von: 1878
+    bis: 1908
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q219
+    grenzfall: ''
+  Q779011:
+    name: Fürstentum Montenegro
+    von: 1852
+    bis: 1910
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q236
+    grenzfall: ''
+  Q1796196:
+    name: Königreich Algarve
+    von: 1242
+    bis: 1910
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q45
+    grenzfall: ''
+  Q45670:
+    name: Königreich Portugal
+    von: 1139
+    bis: 1910
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q45
+    grenzfall: ''
+  Q1131500:
+    name: Freistaat Ikaria
+    von: 1912
+    bis: 1912
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q2618121:
+    name: Fürstentum Samos
+    von: 1834
+    bis: 1912
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q15921577:
+    name: ''
+    von: 1717
+    bis: 1913
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q72785:
+    name: Kretischer Staat
+    von: 1898
+    bis: 1913
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q1852814:
+    name: Provisorische Regierung Westthrakien
+    von: 1913
+    bis: 1913
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q1562357:
+    name: ''
+    von: 1913
+    bis: 1914
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q1989935:
+    name: ''
+    von: 1912
+    bis: 1914
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q730163:
+    name: ''
+    von: 1914
+    bis: 1914
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q221457:
+    name: Kongresspolen
+    von: 1815
+    bis: 1915
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q62633:
+    name: Großfürstentum Finnland
+    von: 1809
+    bis: 1917
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q33
+    grenzfall: ''
+  Q139319:
+    name: Russische Republik
+    von: 1917
+    bis: 1917
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q34266:
+    name: Russisches Kaiserreich
+    von: 1721
+    bis: 1917
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q1606043:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q1761355:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q1649290:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q2579852:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q1949159:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q2287085:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q665833:
+    name: ''
+    von: 1917
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q191
+    grenzfall: ''
+  Q1351979:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q16692637:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q16722573:
+    name: ''
+    von: 1917
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q18634909:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q18433853:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q23541302:
+    name: ''
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q444912:
+    name: Altreich (Rumänien)
+    von: 1881
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q156513:
+    name: Banater Republik
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q43287:
+    name: Deutsches Kaiserreich
+    von: 1871
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q699964:
+    name: Erzherzogtum Österreich
+    von: 1358
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q40
+    grenzfall: ''
+  Q1811029:
+    name: Finnische Sozialistische Arbeiterrepublik
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q33
+    grenzfall: ''
+  Q14551680:
+    name: Fürstentum Lippe
+    von: 1789
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q474263:
+    name: Fürstentum Pleß
+    von: 1517
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q639100:
+    name: Fürstentum Reuß jüngerer Linie
+    von: 1806
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q186320:
+    name: Großherzogtum Baden
+    von: 1806
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q20135:
+    name: Großherzogtum Hessen
+    von: 1806
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q158445:
+    name: Großherzogtum Mecklenburg-Schwerin
+    von: 1815
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q153136:
+    name: Habsburgermonarchie
+    von: 1526
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q40
+    grenzfall: ''
+  Q16550783:
+    name: Herzogtum Anhalt
+    von: 1863
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q326029:
+    name: Herzogtum Braunschweig
+    von: 1815
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2360973:
+    name: Herzogtum Krain
+    von: 1364
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q215
+    grenzfall: ''
+  Q1991540:
+    name: Herzogtum Kurland und Semgallen
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q211
+    grenzfall: ''
+  Q697084:
+    name: Herzogtum Oldenburg
+    von: 1774
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q158151:
+    name: Herzogtum Sachsen-Altenburg
+    von: 1603
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q3462133:
+    name: Herzogtum Sachsen-Coburg und Gotha
+    von: 1826
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q14631244:
+    name: Herzogtum Sachsen-Gotha
+    von: 1826
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q157710:
+    name: Herzogtum Sachsen-Meiningen
+    von: 1675
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q155570:
+    name: Herzogtum Sachsen-Weimar-Eisenach
+    von: 1741
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q661340:
+    name: Herzogtum Salzburg
+    von: 1849
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q40
+    grenzfall: ''
+  Q671899:
+    name: Herzogtum Teschen
+    von: 1281
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q566639:
+    name: Herzogtum Troppau
+    von: 1269
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q1508143:
+    name: Hetmanat Ukraine
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q4075906:
+    name: Kommune von Baku
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q154195:
+    name: Königreich Bayern
+    von: 1806
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q42585:
+    name: Königreich Böhmen
+    von: 1198
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q2396442:
+    name: Königreich Galizien und Lodomerien
+    von: 1772
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q533558:
+    name: Königreich Kroatien und Slawonien
+    von: 1868
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q612359:
+    name: Königreich Litauen
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q37
+    grenzfall: ''
+  Q386496:
+    name: Königreich Montenegro
+    von: 1910
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q236
+    grenzfall: ''
+  Q27306:
+    name: Königreich Preußen
+    von: 1701
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q153015:
+    name: Königreich Sachsen
+    von: 1806
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q241748:
+    name: Königreich Serbien
+    von: 1882
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q25395037:
+    name: Königreich Ungarn
+    von: 1867
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q159631:
+    name: Königreich Württemberg
+    von: 1806
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q686971:
+    name: Länder der Böhmischen Krone
+    von: 1348
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q3847034:
+    name: Markgrafschaft Istrien
+    von: null
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q2670751:
+    name: Markgrafschaft Mähren
+    von: 1182
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q161215:
+    name: Mecklenburg-Strelitz
+    von: 1815
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q964024:
+    name: Moldauische Demokratische Republik
+    von: 1917
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q217
+    grenzfall: ''
+  Q12054859:
+    name: Ostslowakische Republik
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q214
+    grenzfall: ''
+  Q696908:
+    name: Regentschaftskönigreich Polen
+    von: 1916
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q310650:
+    name: Schaumburg-Lippe
+    von: 1643
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2078820:
+    name: Sowjetrepublik Odessa
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q718374:
+    name: Staat der Slowenen, Kroaten und Serben
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q330756:
+    name: Transkaukasische Demokratisch-Föderative Republik
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q2381337:
+    name: Ukrainische Sowjetrepublik
+    von: 1917
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q376778:
+    name: Vereinigtes Baltisches Herzogtum
+    von: 1918
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q211
+    grenzfall: ''
+  Q1419681:
+    name: Volksrepublik Krim
+    von: 1917
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    - Q212
+    grenzfall: asiatisch_pruefen
+  Q165763:
+    name: Waldeck
+    von: 1180
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q190636:
+    name: Zentralkaspische Diktatur
+    von: 1918
+    bis: 1918
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q28513:
+    name: Österreich-Ungarn
+    von: 1867
+    bis: 1918
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    - Q40
+    grenzfall: ''
+  Q2468597:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    - Q43
+    grenzfall: TR,kaukasus
+  Q1842362:
+    name: ''
+    von: 1919
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q2293827:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q2703679:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q605000:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q80211:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q37
+    grenzfall: ''
+  Q303836:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q2182946:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q191
+    grenzfall: ''
+  Q781705:
+    name: ''
+    von: 1919
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q4412473:
+    name: ''
+    von: 1919
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q191
+    grenzfall: ''
+  Q55633633:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q20076500:
+    name: ''
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q19937663:
+    name: ''
+    von: 1919
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q215
+    grenzfall: ''
+  Q842199:
+    name: Belarussische Volksrepublik
+    von: 1918
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q184
+    grenzfall: ''
+  Q907827:
+    name: Bremer Räterepublik
+    von: 1919
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q268970:
+    name: Deutschösterreich
+    von: 1918
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q40
+    grenzfall: ''
+  Q665248:
+    name: Freistaat Schwenten
+    von: 1919
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q243652:
+    name: Föderative Ungarische Sozialistische Räterepublik
+    von: 1919
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q531783:
+    name: Fürstentum Reuß älterer Linie
+    von: 1778
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q695316:
+    name: Fürstentum Schwarzburg-Rudolstadt
+    von: 1599
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q692946:
+    name: Grafschaft Görz und Gradisca
+    von: 1754
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q615902:
+    name: Königreich Finnland
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q33
+    grenzfall: ''
+  Q1435466:
+    name: Limerick Soviet
+    von: 1919
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q27
+    grenzfall: ''
+  Q913828:
+    name: Murrepublik
+    von: 1919
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q215
+    grenzfall: ''
+  Q58738:
+    name: Münchner Räterepublik
+    von: 1919
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2510537:
+    name: Republik Komańcza
+    von: 1918
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q200896:
+    name: Slowakische Räterepublik
+    von: 1919
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q214
+    grenzfall: ''
+  Q61427:
+    name: Sowjetrepublik Donezk-Kriwoj Rog
+    von: 1918
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    - Q212
+    grenzfall: asiatisch_pruefen
+  Q68678:
+    name: Sozialistische Sowjetrepublik Weißrusslands
+    von: 1919
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    - Q184
+    grenzfall: asiatisch_pruefen
+  Q1518576:
+    name: Südwest-Kaukasische Republik
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    - Q43
+    grenzfall: TR,kaukasus
+  Q516160:
+    name: Volksrepublik Ungarn
+    von: 1918
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q38251605:
+    name: Volksstaat Bayern
+    von: 1918
+    bis: 1919
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q306696:
+    name: Österreichisches Küstenland
+    von: 1813
+    bis: 1919
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q61385:
+    name: ''
+    von: 1920
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q2308885:
+    name: ''
+    von: 1918
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q1779823:
+    name: ''
+    von: 1917
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q232
+    grenzfall: asiatisch_pruefen
+  Q1028133:
+    name: ''
+    von: 1916
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q4182327:
+    name: ''
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q2776615:
+    name: ''
+    von: 1919
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q1994382:
+    name: ''
+    von: 1919
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q16985296:
+    name: ''
+    von: 1919
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q4533605:
+    name: ''
+    von: 1919
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    - Q212
+    grenzfall: asiatisch_pruefen
+  Q130300492:
+    name: ''
+    von: 1917
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q4412594:
+    name: ''
+    von: 1919
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q4398229:
+    name: ''
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q9301958:
+    name: ''
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q16692882:
+    name: ''
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q184
+    grenzfall: ''
+  Q4333992:
+    name: ''
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q4397920:
+    name: ''
+    von: 1920
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q1639475:
+    name: Bergrepublik
+    von: 1917
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q139670:
+    name: Demokratische Republik Armenien
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q399
+    grenzfall: kaukasus
+  Q206411:
+    name: Demokratische Republik Aserbaidschan
+    von: 1918
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q2453974:
+    name: Donrepublik
+    von: 1918
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q314925:
+    name: Freistaat Coburg
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q1297084:
+    name: Freistaat Sachsen-Gotha
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q630163:
+    name: Fürstentum Schwarzburg-Sondershausen
+    von: 1599
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q1423581:
+    name: Italienische Regentschaft am Quarnero
+    von: 1920
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q2300296:
+    name: Lettische Sozialistische Sowjetrepublik
+    von: 1918
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q211
+    grenzfall: ''
+  Q76236:
+    name: Litauisch-Belarussische Sozialistische Sowjetrepublik
+    von: 1919
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q184
+    - Q211
+    - Q37
+    grenzfall: ''
+  Q1343485:
+    name: Nordingermanland
+    von: 1919
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q1778994:
+    name: Volksrepublik Kuban
+    von: 1918
+    bis: 1920
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q541199:
+    name: Volksstaat Reuß
+    von: 1919
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q329618:
+    name: deutsche Kolonien und Schutzgebiete
+    von: 1884
+    bis: 1920
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q156506:
+    name: ''
+    von: 1921
+    bis: 1921
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q4147012:
+    name: ''
+    von: 1917
+    bis: 1921
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q245160:
+    name: Demokratische Republik Georgien
+    von: 1918
+    bis: 1921
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q1436243:
+    name: Machnowschtschina
+    von: 1918
+    bis: 1921
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q1926064:
+    name: Republik Bergarmenien
+    von: 1921
+    bis: 1921
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q399
+    grenzfall: kaukasus
+  Q266657:
+    name: Republik Labin
+    von: 1921
+    bis: 1921
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q243610:
+    name: Ukrainische Volksrepublik
+    von: 1917
+    bis: 1921
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q61292:
+    name: Fernöstliche Republik
+    von: 1920
+    bis: 1922
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q1140152:
+    name: Irische Republik
+    von: 1919
+    bis: 1922
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q27
+    grenzfall: ''
+  Q523380:
+    name: Litwa Środkowa
+    von: 1920
+    bis: 1922
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q37
+    grenzfall: ''
+  Q12560:
+    name: Osmanisches Reich
+    von: 1299
+    bis: 1922
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    - Q43
+    grenzfall: TR
+  Q1381504:
+    name: Provisorische Amur-Regierung
+    von: 1921
+    bis: 1922
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q12167518:
+    name: Republik Cholodnyj Jar
+    von: 1919
+    bis: 1922
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q2305208:
+    name: Sowjetrussland
+    von: 1917
+    bis: 1922
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q694858:
+    name: Freistaat Flaschenhals
+    von: 1919
+    bis: 1923
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q457167:
+    name: West-Ukrainische Volksrepublik
+    von: 1918
+    bis: 1923
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q548114:
+    name: Freistaat Fiume
+    von: 1920
+    bis: 1924
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q187035:
+    name: Fürstentum Albanien
+    von: 1914
+    bis: 1925
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q167360:
+    name: Erste Portugiesische Republik
+    von: 1910
+    bis: 1926
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q45
+    grenzfall: ''
+  Q174193:
+    name: Vereinigtes Königreich Großbritannien und Irland
+    von: 1801
+    bis: 1927
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q145
+    grenzfall: ''
+  Q1923781:
+    name: Republik Albanien
+    von: 1925
+    bis: 1928
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q954891:
+    name: Freistaat Waldeck-Pyrmont
+    von: 1918
+    bis: 1929
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q15102440:
+    name: Königreich der Serben, Kroaten und Slowenen
+    von: 1918
+    bis: 1929
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q150061:
+    name: Republik Ararat
+    von: 1927
+    bis: 1930
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q43
+    grenzfall: TR
+  Q1044536:
+    name: ''
+    von: 1874
+    bis: 1931
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q42346198:
+    name: ''
+    von: 1931
+    bis: 1931
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q7314468:
+    name: ''
+    von: 1931
+    bis: 1931
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q12398926:
+    name: ''
+    von: 1932
+    bis: 1932
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q41304:
+    name: Weimarer Republik
+    von: 1918
+    bis: 1933
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q138251:
+    name: ''
+    von: 1934
+    bis: 1934
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q20542123:
+    name: ''
+    von: 1934
+    bis: 1934
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q42346215:
+    name: ''
+    von: 1934
+    bis: 1934
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q518101:
+    name: Erste Republik
+    von: 1919
+    bis: 1934
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q40
+    grenzfall: ''
+  Q265824:
+    name: Zweite Hellenische Republik
+    von: 1924
+    bis: 1935
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q55659450:
+    name: ''
+    von: 1921
+    bis: 1936
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q90579326:
+    name: ''
+    von: 1920
+    bis: 1936
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q399
+    grenzfall: kaukasus
+  Q545205:
+    name: Transkaukasische Sozialistische Föderative Sowjetrepublik
+    von: 1922
+    bis: 1936
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q3324546:
+    name: ''
+    von: 1937
+    bis: 1937
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q31747:
+    name: Irischer Freistaat
+    von: 1922
+    bis: 1937
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q27
+    grenzfall: ''
+  Q2994258:
+    name: Regionaler Verteidigungsrat von Aragon
+    von: 1936
+    bis: 1937
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q12714608:
+    name: ''
+    von: 1937
+    bis: 1938
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q176495:
+    name: Bundesstaat Österreich
+    von: 1934
+    bis: 1938
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q40
+    grenzfall: ''
+  Q140359:
+    name: Erste Tschechoslowakische Republik
+    von: 1918
+    bis: 1938
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q5560770:
+    name: ''
+    von: 1936
+    bis: 1939
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q216173:
+    name: Freie Stadt Danzig
+    von: 1920
+    bis: 1939
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q1048340:
+    name: Königreich Albanien
+    von: 1928
+    bis: 1939
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q950644:
+    name: Republik Karpato Ukraine
+    von: 1939
+    bis: 1939
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q146761:
+    name: Staat Hatay
+    von: 1938
+    bis: 1939
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q43
+    grenzfall: TR
+  Q2010024:
+    name: Tschecho-slowakische Republik
+    von: 1938
+    bis: 1939
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q207272:
+    name: Zweite Polnische Republik
+    von: 1918
+    bis: 1939
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q178038:
+    name: Zweite Spanische Republik
+    von: 1931
+    bis: 1939
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q2369784:
+    name: ''
+    von: 1918
+    bis: 1940
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q211
+    grenzfall: ''
+  Q70802:
+    name: Dritte Französische Republik
+    von: 1870
+    bis: 1940
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q62519:
+    name: Finnische Demokratische Republik
+    von: 1939
+    bis: 1940
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q8272919:
+    name: Republik Litauen (1918–1940)
+    von: 1918
+    bis: 1940
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q37
+    grenzfall: ''
+  Q2507497:
+    name: ''
+    von: 1940
+    bis: 1941
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q4470663:
+    name: ''
+    von: 1941
+    bis: 1941
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q1448131:
+    name: ''
+    von: 1939
+    bis: 1943
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q2022659:
+    name: ''
+    von: 1943
+    bis: 1943
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q12793818:
+    name: ''
+    von: 1943
+    bis: 1943
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q215
+    grenzfall: ''
+  Q30573:
+    name: Republik Lokot
+    von: 1942
+    bis: 1943
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q48742118:
+    name: faschistisches Italien
+    von: 1922
+    bis: 1943
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q777147:
+    name: ''
+    von: 1943
+    bis: 1944
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q701914:
+    name: Gebiet des Militärbefehlshabers in Serbien
+    von: 1941
+    bis: 1944
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q3013827:
+    name: Hellenischer staat
+    von: 1941
+    bis: 1944
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q62567:
+    name: Königreich Island
+    von: 1918
+    bis: 1944
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q189
+    grenzfall: ''
+  Q127429171:
+    name: Republik von Vercors
+    von: 1944
+    bis: 1944
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q816709:
+    name: Tuwinische Volksrepublik
+    von: 1921
+    bis: 1944
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q616992:
+    name: Unabhängiger Staat Montenegro
+    von: 1941
+    bis: 1944
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q236
+    grenzfall: ''
+  Q69808:
+    name: Vichy-Regime
+    von: 1940
+    bis: 1944
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q1277557:
+    name: ''
+    von: 1943
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q2616953:
+    name: ''
+    von: 1942
+    bis: 1945
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q20
+    grenzfall: ''
+  Q569871:
+    name: Freier Volksstaat Württemberg
+    von: 1918
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q156111:
+    name: Generalgouvernement
+    von: 1939
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q153660:
+    name: Italienische Sozialrepublik
+    von: 1943
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q191077:
+    name: Königreich Jugoslawien
+    von: 1929
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q7318:
+    name: NS-Staat
+    von: 1933
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q116080:
+    name: Polnischer Untergrundstaat
+    von: 1939
+    bis: 1945
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q152750:
+    name: Protektorat Böhmen und Mähren
+    von: 1939
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q690821:
+    name: Republik Baden
+    von: 1918
+    bis: 1945
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q154401:
+    name: Slowakischer Staat/Slowakische Republik
+    von: 1939
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q214
+    grenzfall: ''
+  Q153128:
+    name: Unabhängiger Staat Kroatien
+    von: 1941
+    bis: 1945
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q172579:
+    name: Königreich Italien
+    von: 1861
+    bis: 1946
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q171150:
+    name: Königreich Ungarn
+    von: 1000
+    bis: 1946
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q600018:
+    name: Königreich Ungarn
+    von: 1920
+    bis: 1946
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q107380:
+    name: Lippe
+    von: 1123
+    bis: 1946
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q19831559:
+    name: Oldenburg
+    von: null
+    bis: 1946
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q147909:
+    name: Zarentum Bulgarien
+    von: 1908
+    bis: 1946
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q219
+    grenzfall: ''
+  Q1967443:
+    name: ''
+    von: 1941
+    bis: 1947
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q184
+    grenzfall: ''
+  Q203493:
+    name: Königreich Rumänien
+    von: 1881
+    bis: 1947
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q38872:
+    name: Preußen
+    von: 1525
+    bis: 1947
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q2454585:
+    name: Dritte Tschechoslowakische Republik
+    von: 1945
+    bis: 1948
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q903061:
+    name: ''
+    von: 1946
+    bis: 1949
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q10748344:
+    name: ''
+    von: 1948
+    bis: 1949
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q1206012:
+    name: Deutsches Reich
+    von: 1871
+    bis: 1949
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q940741:
+    name: Republik Ungarn
+    von: 1946
+    bis: 1949
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q159626:
+    name: Württemberg
+    von: 1083
+    bis: 1952
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q391980:
+    name: Freies Territorium Triest
+    von: 1947
+    bis: 1954
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q310293:
+    name: Saarprotektorat
+    von: 1947
+    bis: 1956
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q69829:
+    name: Vierte Französische Republik
+    von: 1946
+    bis: 1958
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q926295:
+    name: Italienische Kolonien
+    von: 1882
+    bis: 1960
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q38
+    grenzfall: ''
+  Q11178782:
+    name: Tschechoslowakische Republik
+    von: 1948
+    bis: 1960
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q1290149:
+    name: ''
+    von: 1945
+    bis: 1963
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q2685298:
+    name: Volksrepublik Rumänien
+    von: 1947
+    bis: 1965
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q209065:
+    name: Königreich Griechenland
+    von: 1832
+    bis: 1973
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q41
+    grenzfall: ''
+  Q7603765:
+    name: ''
+    von: 1964
+    bis: 1974
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q233
+    grenzfall: ''
+  Q824489:
+    name: Estado Novo
+    von: 1933
+    bis: 1974
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q45
+    grenzfall: ''
+  Q4250299:
+    name: Autonome Türkische Administration auf Zypern
+    von: 1974
+    bis: 1975
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q229
+    grenzfall: ''
+  Q13474305:
+    name: Franco-Diktatur
+    von: 1939
+    bis: 1975
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q130654:
+    name: Niederländische Kolonien
+    von: 1624
+    bis: 1975
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q55
+    grenzfall: ''
+  Q180573:
+    name: Südvietnam
+    von: 1955
+    bis: 1975
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q80702:
+    name: Spanisches Kolonialreich
+    von: 1402
+    bis: 1976
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q19915237:
+    name: Volksrepublik Albanien
+    von: 1946
+    bis: 1976
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q179023:
+    name: französische Kolonien
+    von: 1534
+    bis: 1980
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q142
+    grenzfall: ''
+  Q784851:
+    name: Türkischer Föderativstaat von Zypern
+    von: 1975
+    bis: 1983
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q229
+    grenzfall: ''
+  Q842794:
+    name: Sozialistische Republik Rumänien
+    von: 1965
+    bis: 1989
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q218
+    grenzfall: ''
+  Q211274:
+    name: Volksrepublik Polen
+    von: 1944
+    bis: 1989
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q36
+    grenzfall: ''
+  Q16410:
+    name: Volksrepublik Ungarn
+    von: 1949
+    bis: 1989
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q28
+    grenzfall: ''
+  Q2354842:
+    name: ''
+    von: 1990
+    bis: 1990
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q713750:
+    name: Bundesrepublik Deutschland bis 1990
+    von: 1949
+    bis: 1990
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q183
+    grenzfall: ''
+  Q16957:
+    name: Deutsche Demokratische Republik
+    von: 1949
+    bis: 1990
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q11177699:
+    name: Tschechoslowakische Föderative Republik
+    von: 1990
+    bis: 1990
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q853348:
+    name: Tschechoslowakische Sozialistische Republik
+    von: 1948
+    bis: 1990
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q121932:
+    name: Volksrepublik Bulgarien
+    von: 1946
+    bis: 1990
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q219
+    grenzfall: ''
+  Q7242857:
+    name: ''
+    von: 1990
+    bis: 1991
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q217
+    grenzfall: ''
+  Q132856:
+    name: Armenische Sozialistische Sowjetrepublik
+    von: 1920
+    bis: 1991
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q399
+    grenzfall: kaukasus
+  Q131337:
+    name: Aserbaidschanische Sozialistische Sowjetrepublik
+    von: 1920
+    bis: 1991
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q2895:
+    name: Belarussische Sozialistische Sowjetrepublik
+    von: 1919
+    bis: 1991
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q184
+    grenzfall: ''
+  Q130280:
+    name: Estnische Sozialistische Sowjetrepublik
+    von: 1940
+    bis: 1991
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q191
+    grenzfall: ''
+  Q130229:
+    name: Georgische Sozialistische Sowjetrepublik
+    von: 1921
+    bis: 1991
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q168811:
+    name: Kasachische Sozialistische Sowjetrepublik
+    von: 1936
+    bis: 1991
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q232
+    grenzfall: asiatisch_pruefen
+  Q2184:
+    name: Russische Sozialistische Föderative Sowjetrepublik
+    von: 1917
+    bis: 1991
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q15180:
+    name: Sowjetunion
+    von: 1922
+    bis: 1991
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q211092:
+    name: Sozialistische Republik Slowenien
+    von: 1945
+    bis: 1991
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q215
+    grenzfall: ''
+  Q133356:
+    name: Ukrainische Sozialistische Sowjetrepublik
+    von: 1919
+    bis: 1991
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q3456400:
+    name: ''
+    von: 1991
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q230
+    grenzfall: kaukasus
+  Q36704:
+    name: Jugoslawien
+    von: 1918
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q6468406:
+    name: Kurdische Republik Latschin
+    von: 1992
+    bis: 1992
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus
+  Q65362:
+    name: Serbische Autonome Oblast Ostslawonien, Baranja und Westsyrmien
+    von: 1991
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q1751495:
+    name: Slowakische sozialistische Republik
+    von: 1969
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q214
+    grenzfall: ''
+  Q83286:
+    name: Sozialistische Föderative Republik Jugoslawien
+    von: 1946
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q838291:
+    name: Sozialistische Republik Montenegro
+    von: 1945
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q236
+    grenzfall: ''
+  Q467864:
+    name: Sozialistische Volksrepublik Albanien
+    von: 1946
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q222
+    grenzfall: ''
+  Q1998866:
+    name: Tschechische und Slowakische Föderative Republik
+    von: 1990
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q33946:
+    name: Tschechoslowakei
+    von: 1918
+    bis: 1992
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q213
+    grenzfall: ''
+  Q334731:
+    name: Kroatische Republik Herceg-Bosna
+    von: 1992
+    bis: 1994
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q225
+    grenzfall: ''
+  Q2504040:
+    name: ''
+    von: 1989
+    bis: 1995
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q217
+    grenzfall: ''
+  Q192262:
+    name: Autonome Provinz Westbosnien
+    von: 1993
+    bis: 1995
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q225
+    grenzfall: ''
+  Q211853:
+    name: Republik Serbische Krajina
+    von: 1991
+    bis: 1995
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q224
+    grenzfall: ''
+  Q16761250:
+    name: Republika Srpska
+    von: 1992
+    bis: 1995
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q225
+    grenzfall: ''
+  Q1257607:
+    name: United Nations Transitional Administration for Eastern Slavonia, Baranja and Western Sirmium
+    von: 1996
+    bis: 1998
+    ueber:
+    - P30
+    hauptstadt_staat: []
+    grenzfall: ''
+  Q200464:
+    name: portugiesisches Kolonialreich
+    von: 1415
+    bis: 1999
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q45
+    grenzfall: ''
+  Q210036:
+    name: Tschetschenische Republik Itschkeria
+    von: 1991
+    bis: 2000
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q838261:
+    name: Bundesrepublik Jugoslawien
+    von: 1992
+    bis: 2003
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q37024:
+    name: Serbien und Montenegro
+    von: 2003
+    bis: 2006
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q403
+    grenzfall: ''
+  Q15925436:
+    name: Republik Krim
+    von: 2014
+    bis: 2014
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q138837:
+    name: Katalanische Republik
+    von: 2017
+    bis: 2017
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q29
+    grenzfall: ''
+  Q118875352:
+    name: ''
+    von: 1918
+    bis: 2018
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q159
+    grenzfall: asiatisch_pruefen
+  Q114318324:
+    name: Kherson Staate
+    von: 2022
+    bis: 2022
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q114318415:
+    name: Staat Saporischschja
+    von: 2022
+    bis: 2022
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q114334914:
+    name: Volksrepublik Donezk
+    von: 2014
+    bis: 2022
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q212
+    grenzfall: ''
+  Q114327408:
+    name: Volksrepublik Lugansk
+    von: 2014
+    bis: 2022
+    ueber:
+    - P30
+    - P36
+    hauptstadt_staat:
+    - Q159
+    - Q212
+    grenzfall: asiatisch_pruefen
+  Q244165:
+    name: Republik Arzach
+    von: 1991
+    bis: 2023
+    ueber:
+    - P36
+    hauptstadt_staat:
+    - Q227
+    grenzfall: kaukasus

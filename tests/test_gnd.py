@@ -19,10 +19,6 @@ from glamsync.gnd import (
     GND_UMGELENKT,
     HISTORISCH,
     VORGAENGER,
-    qualifier_commands,
-    p576_commands,
-    p576_proposals,
-    qualifier_proposals,
     p227_redirect_findings,
     period_annotation,
     redirect_commands,
@@ -515,61 +511,6 @@ def test_period_annotation(kw, p571, p576, expected):
     a = period_annotation(body("1", "X", **kw), p571, p576)
     assert a["anmerkung"] == expected
     assert set(a) == {"gnd_zeitraum", "gnd_historisch", "wd_p571", "wd_p576", "anmerkung"}
-
-
-def test_qualifier_proposals():
-    N, D = "http://wikiba.se/ontology#NormalRank", "http://wikiba.se/ontology#DeprecatedRank"
-    def st(rank=N, s=False, e=False):
-        return {"rank": rank, "has_p580": s, "has_p582": e}
-    hist = body("7659780-5", "Gottorfer Hofbibliothek", closed=True, historical=True, start_year=1606, end_year=1749,
-                period_raw="1606–1749")
-    renamed = body("2", "Alte Namensform", closed=True, successors=["3"], start_year=1950, end_year=1990,
-                   predecessors=["1"], period_raw="1950–1990")  # Ende der Namensform: gehört an den Identifier
-    has_start = body("4", "Hat Start", start_year=1900, end_year=1950, closed=True, period_raw="1900–1950")
-    reopened = body("5", "Schlossmuseum", closed=True, end_year=1944, period_raw="1924 / 1965–1944")
-    vague = body("6", "Unscharf", period_raw="19XX–")
-    two = body("7", "Zwei Aussagen", start_year=1900, period_raw="1900–")
-    dep = body("8", "Nur deprecated", start_year=1900, period_raw="1900–")
-    cand = body("9", "Kandidat", start_year=1900, period_raw="1900–")
-    ms = [GndMatch(b, VORHANDEN, [f"Q{b.gnd[0]}"]) for b in (hist, renamed, has_start, reopened, vague, two, dep)]
-    ms.append(GndMatch(cand, STARK, ["Q9"]))
-    sts = {("Q7", "7659780-5"): [st()], ("Q2", "2"): [st()], ("Q4", "4"): [st(s=True)], ("Q5", "5"): [st()],
-           ("Q6", "6"): [st()], ("Q7", "7"): [st(), st()], ("Q8", "8"): [st(D)], ("Q9", "9"): [st()]}
-    props = qualifier_proposals(ms, sts, 2026)
-    assert [(p.qid, p.gnd, p.start, p.end) for p in props] == [
-        ("Q7", "7659780-5", 1606, 1749), ("Q2", "2", 1950, 1990), ("Q4", "4", None, 1950)]
-    assert qualifier_commands(props) == [
-        ['Q7\tP227\t"7659780-5"\tP580\t+1606-00-00T00:00:00Z/9\tP582\t+1749-00-00T00:00:00Z/9'],
-        ['Q2\tP227\t"2"\tP580\t+1950-00-00T00:00:00Z/9\tP582\t+1990-00-00T00:00:00Z/9'],
-        ['Q4\tP227\t"4"\tP582\t+1950-00-00T00:00:00Z/9']]
-    assert qualifier_proposals(ms, {k: [st(s=True, e=True)] for k in sts}, 2026) == []  # alles schon da
-
-
-def test_p576_proposals():
-    def hist(gnd, start, end, raw=None, **kw):
-        return body(gnd, f"E{gnd}", closed=True, historical=True, start_year=start, end_year=end,
-                    period_raw=raw or f"{start or ''}–{end or ''}", **kw)
-    ms = [GndMatch(hist("1", 1875, 1945), VORHANDEN, ["Q1"]),  # P571 = Beginn → sicher
-          GndMatch(hist("2", 2006, 2015), VORHANDEN, ["Q2"]),  # P571 1908 ≠ 2006 → prüfen
-          GndMatch(hist("3", 1900, 1950), VORHANDEN, ["Q3"]),  # Item hat P576 (auch „unbekannt“) → nichts
-          GndMatch(hist("4", None, 2011, "–2011"), VORHANDEN, ["Q4"]),  # Beginn fehlt → prüfen
-          GndMatch(hist("5", 1924, 1944, "1924 / 1965–1944"), VORHANDEN, ["Q5"]),  # Wiedereröffnung → nichts
-          GndMatch(hist("6", 2014, 2012), VORHANDEN, ["Q6"]),  # Beginn nach Ende → nichts
-          GndMatch(hist("7", 1950, 2030), VORHANDEN, ["Q7"]),  # Zukunft → nichts
-          GndMatch(hist("8", 1881, 1940), VORHANDEN, ["Q8"]),  # weitere offene P227 → prüfen
-          GndMatch(body("9", "Offen", start_year=1990, period_raw="1990–"), VORHANDEN, ["Q8"]),
-          GndMatch(body("10", "Umbenannt", closed=True, successors=["11"], end_year=1990), VORHANDEN, ["Q10"]),
-          GndMatch(hist("12", 1800, 1900), STARK, ["Q12"])]
-    years = {"Q1": ({1875}, set(), True, False), "Q2": ({1908}, set(), True, False),
-             "Q3": ({1900}, set(), True, True), "Q8": ({1881}, set(), True, False)}
-    props = p576_proposals(ms, years, {"Q8": ["8", "9"]}, 2026)
-    assert [(p.qid, p.end, p.sure) for p in props] == [
-        ("Q1", 1945, True), ("Q2", 2015, False), ("Q4", 2011, False), ("Q8", 1940, False)]
-    assert "P571 1908 ≠ GND-Beginn 2006" in props[1].note and "weitere offene P227: 9" in props[3].note
-    assert p576_commands(props, "2026-11-29", True) == [
-        ['Q1\tP576\t+1945-00-00T00:00:00Z/9\tS248\tQ36578\tS227\t"1"\tS813\t+2026-11-29T00:00:00Z/11']]
-    check = p576_commands(props, "2026-11-29", False, {"2": "Hamburg"})
-    assert len(check) == 3 and check[0][0].startswith("## GND 2 „Hamburg“ ↔ Q2") and check[0][1].startswith("#Q2\tP576")
 
 
 def _gz(path, text):

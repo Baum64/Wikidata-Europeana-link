@@ -33,6 +33,8 @@ MIN_INTERVAL = {
     "isil.staatsbibliothek-berlin.de": 0.5,
     "museen-in-oesterreich.at": 0.5,
     "lobid.org": 0.2,
+    "api.archivesportaleurope.net": 0.5,
+    "biblioteksdatabasen.libris.kb.se": 0.3,
 }
 
 
@@ -61,7 +63,9 @@ def _wait(waited: float, delay: float, what: str) -> float:
 # Wikidata ändert sich durch eigene QuickStatements laufend → kurze Lebensdauer,
 # sonst würden bereits eingespielte Vorschläge erneut erzeugt.
 MAX_AGE = {"query.wikidata.org": config.WIKIDATA_CACHE_HOURS * 3600,
-           "www.wikidata.org": config.WIKIDATA_CACHE_HOURS * 3600}
+           "www.wikidata.org": config.WIKIDATA_CACHE_HOURS * 3600,
+           "api.archivesportaleurope.net": 7 * 86400,
+           "biblioteksdatabasen.libris.kb.se": 86400}
 
 
 def cache_fresh(path, host: str) -> bool:

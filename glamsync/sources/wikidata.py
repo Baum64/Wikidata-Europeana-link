@@ -31,7 +31,9 @@ ENTITY = "http://www.wikidata.org/entity/"
 #   Achtung: Q6955 ist „19. Jahrhundert“, NICHT Europeana.
 #   Q28657655 = ISIL Datei und Sigelverzeichnis (so in 3.888 bestehenden P791-Referenzen)
 #   Für „Museen in Österreich“ (P7917) gibt es kein Item → Referenz über S854 (URL des Eintrags).
-SOURCE_ITEMS = {"europeana": "Q234110", "ddb": "Q621630", "isil": "Q28657655"}
+SOURCE_ITEMS = {"europeana": "Q234110", "ddb": "Q621630", "isil": "Q28657655",
+                "iccu": "Q19753501", "ape": "Q15427386",
+                "libris": "Q55502519"}
 
 
 def _strip(uri: str) -> str:
@@ -52,12 +54,13 @@ PATIENT_RETRIES = 2
 
 
 class Wikidata:
-    def __init__(self, client: CachedClient, patient: bool = False) -> None:
+    def __init__(self, client: CachedClient, patient: bool = False, endpoint: str | None = None) -> None:
         """`patient`: bei Drosselung (429 mit langem Retry-After) die verlangte Zeit abwarten und
         die Abfrage wiederholen, statt sie nach MAX_WAIT aufzugeben – für lange Abfrageserien, bei
         denen eine fehlende Antwort zu falschen Vorschlägen führen könnte."""
         self.client = client
         self.patient = patient
+        self.endpoint = endpoint or config.WIKIDATA_SPARQL     # z. B. config.WIKIDATA_SPARQL_SCHOLARLY
         if not config.CONTACT:
             log.warning("GLAMSYNC_CONTACT ist leer – Wikimedia verlangt eine Kontaktangabe im User-Agent.")
 
@@ -65,7 +68,7 @@ class Wikidata:
         for attempt in range(PATIENT_RETRIES + 1 if self.patient else 1):
             try:
                 d = self.client.post_json(
-                    config.WIKIDATA_SPARQL,
+                    self.endpoint,
                     data={"query": sparql},
                     headers={"Accept": "application/sparql-results+json"},
                     timeout=120,
@@ -164,15 +167,21 @@ SELECT ?item ?prop ?v WHERE {{
             self._labels(chunk, items)
         return items
 
-    def _labels(self, chunk: list[str], items: dict[str, WikidataItem]) -> None:
+    def _labels(self, chunk: list[str], items: dict[str, WikidataItem], langs: Iterable[str] = ("de", "en")) -> None:
         values = " ".join(f"wd:{q}" for q in chunk)
+        wanted = ", ".join(f'"{lang}"' for lang in langs)
         rows = self.query(f"""
 SELECT ?item ?lang ?l WHERE {{
   VALUES ?item {{ {values} }}
-  ?item rdfs:label ?l . BIND(LANG(?l) AS ?lang) FILTER(?lang IN ("de", "en"))
+  ?item rdfs:label ?l . BIND(LANG(?l) AS ?lang) FILTER(?lang IN ({wanted}))
 }}""")
         for r in rows:
             items[_strip(r["item"])].labels[r["lang"]] = r["l"]
+
+    def add_labels(self, items: dict[str, WikidataItem], langs: Iterable[str], batch: int = 300) -> None:
+        """Weitere Label-Sprachen (z. B. it, mul) für schon geladene Items nachtragen."""
+        for chunk in _chunks(sorted(items), batch):
+            self._labels(chunk, items, tuple(langs))
 
     # --- Rückwärtssuche nach Identifikatoren ----------------------------------
     def lookup(self, prop: str, values: Iterable[str], batch: int = 200) -> dict[str, list[str]]:
@@ -203,21 +212,6 @@ SELECT ?item ?value ?rank (COUNT(DISTINCT ?ref) AS ?refs) (COUNT(DISTINCT ?qp) A
 }} GROUP BY ?item ?value ?rank""")
             out += [{"qid": _strip(r["item"]), "value": r["value"], "rank": r["rank"],
                      "refs": r.get("refs", "0"), "quals": r.get("quals", "0")} for r in rows]
-        return out
-
-    def p227_qualifiers(self, pairs: Iterable[tuple[str, str]], batch: int = 250) -> dict[tuple[str, str], list[dict]]:
-        """(QID, GND) → P227-Aussagen mit diesem Wert: [{rank, has_p580, has_p582}] (jeder Qualifikatorwert zählt)."""
-        out: dict[tuple[str, str], list[dict]] = {}
-        for chunk in _chunks(sorted(set(pairs)), batch):
-            rows = self.query(f"""
-SELECT ?item ?value ?st ?rank ?s ?e WHERE {{
-  VALUES (?item ?value) {{ {" ".join(f"(wd:{q} {_lit(v)})" for q, v in chunk)} }}
-  ?item p:P227 ?st . ?st ps:P227 ?value ; wikibase:rank ?rank .
-  BIND(EXISTS {{ ?st pq:P580 [] }} AS ?s) BIND(EXISTS {{ ?st pq:P582 [] }} AS ?e)
-}}""")
-            for r in rows:
-                out.setdefault((_strip(r["item"]), r["value"]), []).append(
-                    {"rank": r["rank"], "has_p580": r.get("s") in ("true", "1"), "has_p582": r.get("e") in ("true", "1")})
         return out
 
     def years(self, qids: Iterable[str], batch: int = 300) -> dict[str, tuple[set[int], set[int], bool, bool]]:
@@ -278,18 +272,19 @@ SELECT ?item ?g ?human ?glam ?lde ?lmul ?dde (GROUP_CONCAT(DISTINCT ?a; separato
                 t["aliases"] |= {a for a in (r.get("aliases") or "").split("\t") if a}
         return out
 
-    def fetch_extras(self, qids: Iterable[str], batch: int = 200):
-        """Websites (P856), Aliasse (de/en) und Koordinaten (P625) für den Namens-/Website-Abgleich."""
+    def fetch_extras(self, qids: Iterable[str], batch: int = 200, langs: Iterable[str] = ("de", "en")):
+        """Websites (P856), Aliasse (Standard de/en) und Koordinaten (P625) für den Namens-/Website-Abgleich."""
         from ..registry import Extras  # spätes Import, um Zirkelbezug zu vermeiden
 
         qids = sorted(set(qids))
+        alias_langs = ", ".join(f'"{lang}"' for lang in langs)
         out = {q: Extras() for q in qids}
         for chunk in _chunks(qids, batch):
             values = " ".join(f"wd:{q}" for q in chunk)
             rows = self.query(f"""
 SELECT ?item ?w ?a ?c WHERE {{
   VALUES ?item {{ {values} }}
-  {{ ?item wdt:P856 ?w }} UNION {{ ?item skos:altLabel ?a FILTER(LANG(?a) IN ("de", "en")) }}
+  {{ ?item wdt:P856 ?w }} UNION {{ ?item skos:altLabel ?a FILTER(LANG(?a) IN ({alias_langs})) }}
   UNION {{ ?item wdt:P625 ?c }}
 }}""")
             for r in rows:
@@ -305,8 +300,9 @@ SELECT ?item ?w ?a ?c WHERE {{
         return out
 
     def locations(self, qids: Iterable[str], batch: int = 200) -> dict[str, list[tuple[str, str]]]:
-        """Orte der Items für den Ortsabgleich → {QID: [(Orts-QID, Label)]} (Labels de/fr/it/rm/en,
-        je Sprache eine Zeile – Schweizer Orte heißen im Register oft „Genève“, „Lugano“ …).
+        """Orte der Items für den Ortsabgleich → {QID: [(Orts-QID, Label)]} (Labels de/fr/it/rm/sv/mul/en,
+        je Sprache eine Zeile – Schweizer Orte heißen im Register oft „Genève“, „Lugano“ …, schwedische
+        „Göteborg“).
 
         P131 eine und zwei Stufen (Bezirk → Stadt), P276 (Standort) und dessen P131, P159 (Sitz).
         """
@@ -318,11 +314,36 @@ SELECT DISTINCT ?item ?p ?l WHERE {{
   VALUES ?item {{ {" ".join(f"wd:{q}" for q in chunk)} }}
   {{ ?item wdt:P131 ?p }} UNION {{ ?item wdt:P131/wdt:P131 ?p }} UNION {{ ?item wdt:P276 ?p }}
   UNION {{ ?item wdt:P276/wdt:P131 ?p }} UNION {{ ?item wdt:P159 ?p }}
-  OPTIONAL {{ ?p rdfs:label ?l FILTER(LANG(?l) IN ("de", "fr", "it", "rm", "en")) }}
+  OPTIONAL {{ ?p rdfs:label ?l FILTER(LANG(?l) IN ("de", "fr", "it", "rm", "sv", "mul", "en")) }}
 }}""")
             for r in rows:
                 out[_strip(r["item"])].append((_strip(r["p"]), r.get("l", "")))
         return out
+
+    def label_hits(self, names: Iterable[str], langs: Iterable[str], batch: int = 150) -> dict[str, set[str]]:
+        """Exakte Labels/Aliase in den Sprachen `langs` → {Name: QIDs} (nur Items mit P31)."""
+        names = sorted({n.strip() for n in names if n and n.strip()})
+        langs = list(dict.fromkeys(langs))
+        out: dict[str, set[str]] = defaultdict(set)
+        for i, chunk in enumerate(_chunks(names, batch), 1):
+            lits = " ".join(f"{_lit(n)}@{lang}" for n in chunk for lang in langs)
+            rows = self.query(f"""
+SELECT ?item ?l WHERE {{ VALUES ?l {{ {lits} }}
+  {{ ?item rdfs:label ?l }} UNION {{ ?item skos:altLabel ?l }} ?item wdt:P31 ?t . }}""")
+            for r in rows:
+                out[r["l"]].add(_strip(r["item"]))
+            if i % 20 == 0:
+                log.info("Labelsuche: %d/%d Namen", min(i * batch, len(names)), len(names))
+        return out
+
+    def values_of_class(self, prop: str, cls: str) -> dict[str, list[str]]:
+        """Wert → QIDs einer Property für bestehende (ohne P576) Items einer Klasse, z. B. ISTAT-Code der Comuni."""
+        rows = self.query(f"""
+SELECT ?item ?v WHERE {{ ?item wdt:{prop} ?v ; wdt:P31 wd:{cls} . FILTER NOT EXISTS {{ ?item wdt:P576 ?e }} }}""")
+        out: dict[str, set[str]] = defaultdict(set)
+        for r in rows:
+            out[r["v"]].add(_strip(r["item"]))
+        return {k: sorted(v) for k, v in out.items()}
 
     def all_values(self, prop: str, prefix: str | None = None) -> list[tuple[str, str]]:
         """Alle (QID, Wert) einer Property (ohne deprecated), optional nur Werte mit Präfix."""
@@ -513,6 +534,17 @@ SELECT ?item ?n WHERE {{ VALUES ?item {{ {" ".join(f"wd:{q}" for q in chunk)} }}
             for r in rows:
                 out[_strip(r["item"])].append(r["n"])
         return dict(out)
+
+    def having_any(self, qids: Iterable[str], props: Iterable[str], batch: int = 300) -> set[str]:
+        """Die Items, die mindestens eine der Properties tragen."""
+        path = "|".join(f"wdt:{p}" for p in props)  # VALUES ?p { … } ?item ?p ?v liefert bei WDQS nichts
+        out: set[str] = set()
+        for chunk in _chunks(sorted(set(qids)), batch):
+            rows = self.query(f"""
+SELECT DISTINCT ?item WHERE {{ VALUES ?item {{ {" ".join(f"wd:{q}" for q in chunk)} }}
+  ?item {path} ?v . }}""")
+            out |= {_strip(r["item"]) for r in rows}
+        return out
 
     def terms(self, qids: Iterable[str], batch: int = 50) -> dict[str, dict]:
         """Über die Wikidata-API (aktuell): QID → {labels: {sprache: label}, aliases: {sprache: [alias]}}."""

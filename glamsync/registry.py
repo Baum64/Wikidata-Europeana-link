@@ -264,6 +264,51 @@ def mark_sure(matches: list[RegistryMatch], pool: Pool, locations: dict[str, lis
     return n
 
 
+def mark_by_key(matches: list[RegistryMatch], hits: dict[str, list[str]], item_values: dict[str, list[str]],
+                prop: str, via: str) -> int:
+    """Einträge ohne Treffer bzw. nur mit schwachem Treffer, deren Nebenschlüssel (z. B. ISIL beim
+    Archives Portal Europe, ACNP/RISM/CEI bei der ICCU) an genau EINEM Item steht → SICHER.
+
+    `hits`: Register-Wert → QIDs mit diesem Nebenschlüssel (ganz Wikidata). Hat das Item schon einen
+    anderen Wert der Property → KONFLIKT; mehrere Items → MEHRDEUTIG. Zielen mehrere Einträge auf
+    dasselbe Item, bleiben sie unverändert."""
+    chosen: dict[str, list[RegistryMatch]] = defaultdict(list)
+    for m in matches:
+        if m.status not in (SCHWACH, KEIN_TREFFER):
+            continue
+        qids = sorted(set(hits.get(m.record.value, ())))
+        if len(qids) > 1:
+            m.status, m.qids, m.note = MEHRDEUTIG, qids, f"{via} an mehreren Items"
+        elif qids:
+            chosen[qids[0]].append(m)
+    n = 0
+    for q, ms in chosen.items():
+        if len(ms) > 1:
+            continue
+        m = ms[0]
+        other = [v for v in item_values.get(q, []) if compare_key(prop, v) != compare_key(prop, m.record.value)]
+        if other:
+            m.status, m.qids, m.note = KONFLIKT, [q], f"{via} gleich, aber Item hat bereits {prop} = {', '.join(other)}"
+            continue
+        m.status, m.qids, m.score = SICHER, [q], 1.0
+        m.note = f"{via} gleich → QuickStatement"
+        n += 1
+    return n
+
+
+def mark_outside_pool(matches: list[RegistryMatch], hits: dict[str, list[str]]) -> int:
+    """Einträge ohne Treffer, deren Name als Label/Alias eines Items außerhalb des Pools vorkommt
+    (anderer P31, fehlender Ort …) → SCHWACH: nicht als neues Item vorschlagen."""
+    n = 0
+    for m in matches:
+        qids = sorted(set(hits.get(m.record.value, ())))
+        if m.status == KEIN_TREFFER and qids:
+            m.status, m.qids = SCHWACH, qids
+            m.note = "gleicher Name an Item außerhalb des Pools – prüfen, kein neues Item"
+            n += 1
+    return n
+
+
 UNGUELTIG = "ungueltig"
 NICHT_IM_REGISTER = "nicht_im_register"
 

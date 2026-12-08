@@ -321,20 +321,30 @@ REGISTRY_SOURCES = {
     # Quelle: (Property, Standard-Typen)
     "isil": ("P791", ["museum", "library", "archive"]),
     "mure": ("P7917", ["museum"]),
+    "iccu": ("P791", ["library", "archive", "museum"]),
+    "ape": ("P7764", []),  # kein Pool: Zuordnung über ISIL und exakten Namen im selben Land
+    "libris": ("P13421", ["library", "archive", "museum"]),
 }
 # Länderpräfix der ISIL je Land
 ISIL_PREFIX = {"Q183": "DE", "Q40": "AT", "Q39": "CH"}
+# Standardland je Quelle, wenn --country fehlt
+REGISTRY_COUNTRY = {"isil": "Q183", "mure": "Q40", "iccu": "Q38", "ape": "europa", "libris": "Q34"}
+# Quellen mit Vorschlägen für neue Items und Namenssuche außerhalb des Pools
+REGISTRY_PROPOSALS = ("iccu", "ape", "libris")
+# Sprachen der Pool-Labels und -Aliase je Quelle (der Pool-Cache führt nur de/en)
+REGISTRY_LANGS = {"iccu": ("it", "mul"), "libris": ("sv", "mul")}
 
 
-def registry_compare(client: CachedClient, source: str, country: str, types: list[str] | None = None,
+def registry_compare(client: CachedClient, source: str, country: str | None = None, types: list[str] | None = None,
                      subclasses: bool = True) -> dict:
     from . import registry as reg
     from .sources import registry as reg_src
 
-    wd = Wikidata(client)
+    wd = Wikidata(client, patient=source in REGISTRY_PROPOSALS)
     date = export.today()
     prop, default_types = REGISTRY_SOURCES[source]
-    types = types or default_types
+    types = types if types is not None else default_types
+    country = country or REGISTRY_COUNTRY[source]
 
     # 1. Register laden
     if source == "isil":
@@ -344,6 +354,21 @@ def registry_compare(client: CachedClient, source: str, country: str, types: lis
         # Schweiz: vollständiges Verzeichnis der Nationalbibliothek statt der wenigen CH-ISIL in Berlin
         records = reg_src.fetch_isil_ch(client) if country == "Q39" else reg_src.fetch_isil(client, prefix)
         value_prefix = prefix + "-"
+    elif source == "iccu":
+        if country != "Q38":
+            raise SystemExit("Die Anagrafe delle biblioteche italiane gibt es nur für --country Q38.")
+        records = reg_src.fetch_iccu(client)
+        value_prefix = "IT-"
+    elif source == "ape":
+        records = reg_src.fetch_ape(client, config.APE_API_KEY)
+        value_prefix = None
+    elif source == "libris":
+        if country != "Q34":
+            raise SystemExit("LIBRIS wird nur für --country Q34 abgeglichen (der Abzug enthält auch "
+                             "nordische Nachbarn, die aber nur als bekannte Sigel zählen).")
+        all_records = reg_src.fetch_libris(client)
+        records = [r for r in all_records if r.country == "SE"]
+        value_prefix = None
     else:
         if country != "Q40":
             raise SystemExit("Museen in Österreich gibt es nur für --country Q40.")
@@ -364,18 +389,37 @@ def registry_compare(client: CachedClient, source: str, country: str, types: lis
         name = f"wikidata_{country}_{t}{'_sub' if subclasses else ''}"
         d = _load(name) or fetch_wikidata(client, country, [t], subclasses)[t]
         items.update(_items_from_json(d))
-    extras = wd.fetch_extras(items)
+    extra_langs = REGISTRY_LANGS.get(source, ())
+    alias_langs = (*extra_langs, "de", "en")
+    if extra_langs:
+        wd.add_labels(items, extra_langs)
+    extras = wd.fetch_extras(items, langs=alias_langs) if items else {}
     pool = reg.Pool(dict(items), extras)  # Kopie: items wird unten für den Bericht ergänzt
 
     # 3. Abgleich
     matches = reg.classify_registry(records, pool, value_index, item_values)
-    sure = reg.mark_sure(matches, pool, wd.locations(pool.items), item_values, prop)
-    log.info("Register: %d sichere Kandidaten (Ort gleich, Label sehr ähnlich)", sure)
+    extra_stats: dict = {}
+    if items:
+        sure = reg.mark_sure(matches, pool, wd.locations(pool.items), item_values, prop)
+        log.info("Register: %d sichere Kandidaten (Ort gleich, Label sehr ähnlich)", sure)
+    if source in REGISTRY_PROPOSALS:
+        extra_stats = _registry_extra_keys(wd, source, matches, item_values, prop)
+
     # Löschvorschläge nur gegen ein vollständiges Register: CH inkl. inaktiver ISIL (eine ISIL bleibt
-    # gültig, auch wenn die Einrichtung geschlossen ist); AT-ISIL führt Berlin nur vereinzelt → nur Bericht
+    # gültig, auch wenn die Einrichtung geschlossen ist); AT-ISIL führt Berlin nur vereinzelt → nur Bericht.
+    # Archives Portal Europe liefert nur Archive mit offenen Daten → nur Bericht.
     known = reg_src.fetch_isil_ch(client, include_inactive=True) if source == "isil" and country == "Q39" else records
+    if source == "libris":
+        # Abzug aller Länder + geschlossene Bibliotheken einzeln (ein Sigel bleibt gültig, auch wenn die
+        # Bibliothek geschlossen ist) → nur wirklich unbekannte Sigel landen in der Bereinigung
+        keys = {compare_key(prop, r.value) for r in all_records}
+        missing = sorted({st["value"] for st in statements if compare_key(prop, st["value"]) not in keys})
+        closed = reg_src.fetch_libris_sigel(client, missing)
+        log.info("LIBRIS: %d Wikidata-Sigel nicht im Abzug, davon %d geschlossen, %d unbekannt",
+                 len(missing), len(closed), len(missing) - len(closed))
+        known = all_records + list(closed.values())
     registry_keys = {compare_key(prop, r.value) for r in known}
-    complete = not (source == "isil" and country == "Q40")
+    complete = not (source == "isil" and country == "Q40") and source != "ape"
     cleanup = reg.registry_cleanup(statements, registry_keys, prop, value_prefix, complete)
     # Labels für Items außerhalb des Pools nachladen (für Bericht)
     outside = {q for m in matches for q in m.qids} | {c.qid for c in cleanup}
@@ -389,6 +433,9 @@ def registry_compare(client: CachedClient, source: str, country: str, types: lis
     qs_files = export.write_registry_qs(matches, prop, source, country, date)
     qs_files += export.write_registry_sure_qs(matches, prop, source, country, date)
     qs_files += export.write_registry_delete_qs(cleanup, prop, country, date)
+    new_files, mnm_files = [], []
+    if source in REGISTRY_PROPOSALS:
+        new_files, mnm_files = _registry_proposals(wd, source, country, matches, prop, date, extra_stats)
     counts = Counter(m.status for m in matches)
     summary = {
         "date": date, "source": source, "prop": prop, "country": country, "types": types, "subclasses": subclasses,
@@ -396,9 +443,100 @@ def registry_compare(client: CachedClient, source: str, country: str, types: lis
         "cleanup": Counter((c.kind, c.action or "bericht") for c in cleanup),
         "qs_files": [p.name for p in qs_files], "statuses": reg.STATUSES,
         "qs_commands": counts.get(reg.STARK, 0),
+        "new_files": [p.name for p in new_files], "mnm_files": [(p.name, n) for p, n in mnm_files],
+        "extra": extra_stats,
     }
     export.write_registry_summary(summary, out / f"{stem}.md")
     return summary
+
+
+def _registry_extra_keys(wd: Wikidata, source: str, matches, item_values: dict[str, list[str]], prop: str) -> dict:
+    """ICCU/APE/LIBRIS: Nebenschlüssel (ACNP, RISM, CEI bzw. ISIL; LIBRIS hat keinen) und gleichnamige
+    Items außerhalb des Pools."""
+    from . import neuanlage as N
+    from . import registry as reg
+
+    stats: dict = {}
+    open_ = [m for m in matches if m.status in (reg.SCHWACH, reg.KEIN_TREFFER)]
+    # a) Nebenschlüssel → Item
+    hits: dict[str, set[str]] = {}
+    if source == "iccu":
+        for p in N.ICCU_SECONDARY.values():
+            by_value: dict[str, list] = {}
+            for m in open_:
+                v = N.iccu_secondary(m.record).get(p)
+                if v:
+                    by_value.setdefault(v, []).append(m.record.value)
+            for v, qs in wd.lookup(p, by_value).items():
+                for key in by_value.get(v, []):
+                    hits.setdefault(key, set()).update(qs)
+        via = "ACNP/RISM/CEI-Kennung"
+    elif source == "libris":
+        via = ""
+    else:
+        by_isil = {m.record.extra["isil"]: m.record.value for m in open_ if m.record.extra.get("isil")}
+        for isil, qs in wd.lookup("P791", by_isil).items():
+            hits.setdefault(by_isil[isil], set()).update(qs)
+        via = "ISIL (P791)"
+    if via:
+        stats["nebenschluessel"] = reg.mark_by_key(matches, {k: sorted(v) for k, v in hits.items()},
+                                                   item_values, prop, via)
+        log.info("Register: %d sichere Kandidaten über %s", stats["nebenschluessel"], via)
+
+    # b) gleicher Name an einem Item außerhalb des Pools
+    rest = [m for m in matches if m.status == reg.KEIN_TREFFER]
+    names = {n for m in rest for n in [m.record.name, *m.record.alt_names] if n}
+    if source in REGISTRY_LANGS:
+        langs = (REGISTRY_LANGS[source][0], *N.BASE_LANGS)
+    else:
+        langs = tuple(dict.fromkeys(lg for c in {m.record.country for m in rest}
+                                    for lg in N.APE_COUNTRIES.get(c, (None, ()))[1])) + N.BASE_LANGS
+    found = wd.label_hits(names, langs) if names else {}
+    cand = {m.record.value: sorted(set().union(*(found.get(n, set()) for n in [m.record.name, *m.record.alt_names])))
+            for m in rest}
+    cand = {k: v for k, v in cand.items() if v}
+    qids = {q for v in cand.values() for q in v}
+    if source in ("iccu", "libris"):
+        # nur Items am selben Ort; Items ganz ohne Ortsangabe zählen auch (Vorsicht vor Dubletten)
+        locs = wd.locations(qids) if qids else {}
+        city = {m.record.value: reg.norm_name(m.record.city) for m in rest}
+        cand = {k: [q for q in v if not locs.get(q) or city[k] in {reg.norm_name(lbl) for _, lbl in locs[q]}]
+                for k, v in cand.items()}
+    else:
+        # nur Items im selben Land
+        facts = wd.country_and_classes(qids) if qids else {}
+        land = {m.record.value: N.APE_COUNTRIES.get(m.record.country, (None, ()))[0] for m in rest}
+        cand = {k: [q for q in v if land[k] and land[k] in facts.get(q, (set(), set()))[0]] for k, v in cand.items()}
+    stats["name_ausserhalb_pool"] = reg.mark_outside_pool(matches, {k: v for k, v in cand.items() if v})
+    log.info("Register: %d Einträge mit gleichnamigem Item außerhalb des Pools", stats["name_ausserhalb_pool"])
+    return stats
+
+
+def _registry_proposals(wd: Wikidata, source: str, country: str, matches, prop: str, date: str, stats: dict):
+    """Neue Items nur als Vorschlag: Mix'n'match-CSV und (ICCU, LIBRIS) auskommentierte CREATE-Prüfdatei;
+    APE: gleichnamige Archive im selben Land als auskommentierte Kandidaten-Prüfdatei."""
+    from . import neuanlage as N
+    from . import registry as reg
+
+    files = []
+    if source == "iccu":
+        comuni = wd.values_of_class("P635", "Q747074")  # ISTAT-Code → Comune
+        groups, new_stats = N.iccu_new_items(matches, comuni, date)
+        stats["neue_items"] = dict(new_stats)
+        files += export.write_qs_groups(groups, prop, f"{source}_{country}", "neue_items_pruefen", date)
+    elif source == "libris":
+        kommuner = wd.values_of_class("P525", "Q127448")  # Kommunkod → Kommun
+        groups, new_stats = N.libris_new_items(matches, kommuner, date)
+        stats["neue_items"] = dict(new_stats)
+        files += export.write_qs_groups(groups, prop, f"{source}_{country}", "neue_items_pruefen", date)
+    else:
+        groups = [N.ape_candidate_block(m, date) for m in matches
+                  if m.status == reg.SCHWACH and "außerhalb des Pools" in m.note]
+        files += export.write_qs_groups(groups, prop, f"{source}_{country}", "kandidaten_pruefen", date)
+    rows = N.mnm_rows(matches, source)
+    mnm = export.write_registry_mnm(rows, source, country, prop, date)
+    stats["mnm"] = len(rows)
+    return files, [mnm] if rows else []
 
 
 def normalize_value(prop: str, v: str) -> str:
@@ -1118,7 +1256,7 @@ def gnd_redirects(rebuild: bool = False) -> tuple[dict, dict]:
 
 def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | None = None,
                 subclasses: bool = True, limit: int | None = None, rebuild: bool = False,
-                include_historical: bool = False, propose_dates: bool = False) -> dict:
+                include_historical: bool = False) -> dict:
     from . import gnd as g
     from . import registry as reg
     from .sources import gnd as gnd_src
@@ -1166,12 +1304,6 @@ def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | 
     wd_years = wd.years(present) if present else {}
     annotations = {m.body.gnd: g.period_annotation(m.body, *wd_years.get(m.qids[0], (set(), set()))[:2])
                    for m in matches if m.status == g.VORHANDEN and m.qids}
-    dates: list = []
-    dissolved: list = []
-    if propose_dates:  # Zeitraum als Qualifikator P580/P582 an der P227-Aussage
-        pairs = {(m.qids[0], m.body.gnd) for m in matches if m.status == g.VORHANDEN and len(m.qids) == 1}
-        dates = g.qualifier_proposals(matches, wd.p227_qualifiers(pairs), int(date[:4]))
-        dissolved = g.p576_proposals(matches, wd_years, item_values, int(date[:4]))
 
     # 5. P227-Werte auf umgelenkte/gelöschte GND: Werte im Pool und alte IDs, deren Endziel hier liegt
     redirect_findings: list = []
@@ -1195,10 +1327,6 @@ def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | 
     tag = f"gnd_{country}"
     qs_files = export.write_qs_groups(g.p227_commands(matches, date), "P227", tag, "neu", date)
     qs_files += export.write_qs_groups(g.redirect_commands(redirect_findings, date), "P227", tag, "korrektur", date)
-    qs_files += export.write_qs_groups(g.qualifier_commands(dates), "P227", tag, "zeitraum", date)
-    names = {m.body.gnd: m.body.name for m in matches}
-    qs_files += export.write_qs_groups(g.p576_commands(dissolved, date, True), "P576", tag, "neu", date)
-    qs_files += export.write_qs_groups(g.p576_commands(dissolved, date, False, names), "P576", tag, "pruefen", date)
     _save(f"gnd_results_{country}_{date}", [m.to_dict() for m in matches])
     mnm_files = export_mnm(country, date, include_historical)
     counts = Counter(m.status for m in matches)
@@ -1212,14 +1340,11 @@ def gnd_compare(client: CachedClient, country: str = "Q183", types: list[str] | 
         "groups": {f"{t}/{c}": [by_group[(t, c)], linked[(t, c)]] for (t, c) in sorted(by_group)},
         "mnm": {p.name: n for p, n in mnm_files}, "format": len(fmt_findings),
         "in_wikidata": sum(m.in_wikidata for m in matches),
-        "include_historical": include_historical, "propose_dates": propose_dates,
+        "include_historical": include_historical,
         "period": {
             "historisch": sum(m.body.period_status == "historisch" for m in matches),
             "vorgaenger": sum(m.body.period_status == "vorgaenger" for m in matches),
             "annotations": Counter(n for a in annotations.values() for n in a["anmerkung"].split(", ") if n),
-            "dates": {"P580": sum(bool(d.start) for d in dates), "P582": sum(bool(d.end) for d in dates),
-                      "statements": len(dates), "P576": sum(d.sure for d in dissolved),
-                      "P576_pruefen": sum(not d.sure for d in dissolved)},
         },
         "redirects": {**rd_info, "findings": Counter((f.status, f.action) for f in redirect_findings)},
         "qs": [p.name for p in qs_files],
@@ -1356,6 +1481,8 @@ def wikidata_labels(client: CachedClient, country: str = "europa", types: list[s
         ents = wd.entities(bracketed, D.ITEM_PROPS)
         places = _place_chain(wd, ents)
         L.resolve_parentheses(proposals, {q: D.chain_names(t, places) for q, t in ents.items()})
+    # Items aus Denkmallisten: beschreibende Bezeichnungen zur Handprüfung
+    L.hold_monuments(proposals, wd.having_any({p.qid for p in proposals if p.mul}, L.MONUMENT_PROPS))
 
     # 5. Ausgabe
     report = export.out_path(date, f"bezeichnungen_{tag}", ".csv")
@@ -1374,7 +1501,8 @@ def wikidata_labels(client: CachedClient, country: str = "europa", types: list[s
 
 
 # --- Deutsche Beschreibungen „<Art> in <Ort>, Deutschland“ --------------------------------
-def _place_chain(wd: Wikidata, items: dict[str, dict], extra: set[str] = frozenset()) -> dict[str, dict]:
+def _place_chain(wd: Wikidata, items: dict[str, dict], extra: set[str] = frozenset(),
+                 languages: str = "de|mul") -> dict[str, dict]:
     """Orte der Items samt übergeordneten Einheiten bis zur Gemeinde."""
     from . import descriptions as D
 
@@ -1383,10 +1511,38 @@ def _place_chain(wd: Wikidata, items: dict[str, dict], extra: set[str] = frozens
         todo = D.missing_places(items, places, extra)
         if not todo:
             break
-        got = wd.entities(todo, D.PLACE_PROPS)
+        got = wd.entities(todo, D.PLACE_PROPS, languages=languages)
         places.update({q: got.get(q, {"labels": {}, "descriptions": {}, "claims": {}}) for q in todo})
         log.info("Orte: %d geladen", len(places))
     return places
+
+
+def _museofile_register(wd: Wikidata, client: CachedClient, items: dict[str, dict]) -> dict:
+    """QID → Gemeinde(n) laut Muséofile (P539) für Items aus `items`."""
+    from collections import defaultdict
+
+    from . import descriptions as D
+    from . import locations as L
+    from .sources import registry as reg_src
+
+    records = {r.value: r for r in reg_src.fetch_museofile(client)}
+    holders: dict[str, set[str]] = defaultdict(set)
+    ids_of: dict[str, list[str]] = defaultdict(list)
+    for s in wd.all_statements("P539"):
+        holders[s["value"]].add(s["qid"])
+        if s["qid"] in items:
+            ids_of[s["qid"]].append(s["value"])
+    wanted = {c for keys in ids_of.values() for k in keys if k in records for c in D.register_cities(records[k].city)}
+    wanted |= {c.replace(" ", "-") for c in wanted}  # „Saint Denis“ → „Saint-Denis“
+    communes: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    names = sorted(wanted)
+    for i in range(0, len(names), 100):
+        values = " ".join('"%s"@fr' % n.replace("\\", "").replace('"', "") for n in names[i:i + 100])
+        for r in wd.query(f"SELECT ?item ?l ?code WHERE {{ VALUES ?l {{ {values} }} ?item rdfs:label ?l ; wdt:P374 ?code . }}"):
+            communes[L.norm_place(r["l"])].add((r["item"].rsplit("/", 1)[-1], r["code"]))
+    log.info("Muséofile: %d Items mit Nummer, %d von %d Ortsnamen als Gemeinde gefunden", len(ids_of),
+             len({L.norm_place(n) for n in names} & set(communes)), len({L.norm_place(n) for n in names}))
+    return D.museofile_places(ids_of, holders, records, communes)
 
 
 def descriptions_compare(client: CachedClient, country: str = "Q183", types: list[str] | None = None) -> dict:
@@ -1405,13 +1561,24 @@ def descriptions_compare(client: CachedClient, country: str = "Q183", types: lis
         found = wd.base_set(country, TYPES[t], subclasses=True)
         log.info("Wikidata %s/%s: %d Items", country, t, len(found))
         pool |= set(found)
-    items = wd.entities(pool, D.ITEM_PROPS, languages="de|mul|en")
+    items = wd.entities(pool, D.ITEM_PROPS, languages="|".join(("de", "mul", "en", *D.LOCAL_LANGS)))
     # Gegenprobe: Gemeinde laut ISIL-Verzeichnis
-    sites = _isil_sites(client)
-    holders, isils_of = _isil_items(wd)
-    register = D.isil_places({q: v for q, v in isils_of.items() if q in items}, holders, sites, *_ags_index(wd))
-    log.info("ISIL-Abgleich: %d Items mit Gemeinde laut Verzeichnis", len(register))
-    places = _place_chain(wd, items, {m for seats in register.values() for m in seats})
+    land = D.COUNTRIES[country]
+    prefix = ISIL_PREFIX.get(country)  # Frankreich: kein ISIL-Verzeichnis, dafür Muséofile
+    register = {}
+    if prefix:
+        sites = _isil_sites(client, prefix)
+        holders, isils_of = _isil_items(wd, prefix + "-")
+        mine = {q: v for q, v in isils_of.items() if q in items}
+        if country == "Q183":
+            register = D.isil_places(mine, holders, sites, *_ags_index(wd))
+        else:
+            names_de, city_index = _city_index(wd, land.key)
+            register = D.isil_places(mine, holders, sites, {}, {}, names_de, city_index)
+    elif country == "Q142":
+        register = _museofile_register(wd, client, items)
+    log.info("Gegenprobe %s: %d Items mit Gemeinde laut Verzeichnis", land.register or "–", len(register))
+    places = _place_chain(wd, items, {m for seats in register.values() for m in seats}, land.place_langs)
 
     # 2. Klassen: deutsches Label, Gattung, Bauwerk
     p31 = {c for t in items.values() for c in t["claims"].get("P31", [])}
@@ -1429,14 +1596,14 @@ def descriptions_compare(client: CachedClient, country: str = "Q183", types: lis
     report = export.out_path(date, f"beschreibungen_{country}", ".csv", prop="Dde")
     export.write_description_report(proposals, report)
     files, counts = [], {}
-    for status in ("neu", "schaerfen", "bundesland", "pruefen"):
+    for status in ("neu", "schaerfen", "bundesland", "genauer", "pruefen"):
         groups = D.description_commands(proposals, status)
         counts[status] = len(groups)
         files += export.write_qs_groups(groups, "Dde", country, status, date)
     summary = {"date": date, "country": country, "items": len(items), "counts": counts,
                "status": Counter(p.status for p in proposals),
                "kept": len(items) - len(proposals),
-               "isil": Counter(p.isil_check for p in proposals if p.new),
+               "register": land.register, "register_check": Counter(p.register_check for p in proposals if p.new),
                "unmapped": Counter(names.get(c, c) + f" ({c})" for p in proposals if p.status == "kein_typ"
                                    for c in items[p.qid]["claims"].get("P31", [])),
                "report": report.name, "files": [p.name for p in files]}
@@ -1446,10 +1613,10 @@ def descriptions_compare(client: CachedClient, country: str = "Q183", types: lis
     return summary
 
 
-# --- Anreicherung aus der GND (P214, P213, P571, P131, P31) -----------------------------
+# --- Anreicherung aus der GND (P214, P213, P131, P31) -----------------------------
 def gnd_enrich(client: CachedClient, country: str = "Q183") -> dict:
-    """QuickStatements für Items mit GND (Pool des Landes): fehlende VIAF/ISNI/Gründung/Ort und
-    genauere Art (P31) aus dem GND-Satz. Siehe glamsync/enrich.py."""
+    """QuickStatements für Items mit GND (Pool des Landes): fehlende VIAF/ISNI/Ort und genauere Art (P31)
+    aus dem GND-Satz. Siehe glamsync/enrich.py (Gründung/Auflösung: gnd_dates)."""
     from . import enrich as E
     from .sources import gnd as gnd_src
 
@@ -1466,7 +1633,7 @@ def gnd_enrich(client: CachedClient, country: str = "Q183") -> dict:
             d = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else fetch_wikidata(client, c, [t], True)[t]
             qids |= set(d)
     log.info("Pool %s: %d Items – lade Aussagen über die Wikidata-API", country, len(qids))
-    ents = wd.entity_claims(qids, (*E.PROPS, *E.BUILDING_PROPS))
+    ents = wd.entity_claims(qids, E.PROPS)
     pairs = []
     for q, e in ents.items():
         gnds = [s["value"] for s in e["claims"].get("P227", []) if s["rank"] != "deprecated" and s["value"] in by_gnd]
@@ -1505,101 +1672,176 @@ def gnd_enrich(client: CachedClient, country: str = "Q183") -> dict:
             r["alternativen"] = ", ".join(f"{c} ({w})" for c, w in hits[1:])
     E.write_class_map(map_path, rows)
 
-    # 5. P571: Vorgänger mit eigenem Item? P31-Klassen, die Bauwerke sind (ohne Museum/Bibliothek/Archiv)
-    from .orgs import names_match
-
-    # alle GND der Items (auch Items mit mehreren GND, für die Nachprüfung eingespielter P571)
-    bodies_of = {q: [by_gnd[s["value"]] for s in e["claims"].get("P227", [])
-                     if s["rank"] != "deprecated" and s["value"] in by_gnd] for q, e in ents.items()}
-    preds = {g for bs in bodies_of.values() for b in bs if b.start_year for g in b.predecessors}
-    raw_pred = wd.lookup("P227", preds)
-    # Ein Vorgänger-Item zählt nur, wenn sein Name zum GND-Vorgänger passt (falsche P227 kommen vor:
-    # GND 10192-8 „Universitätsbibliothek Innsbruck“ an Q114588747 „Bibliothek des Ferdinandeums“)
-    pred_labels = wd.entity_claims({q for qs in raw_pred.values() for q in qs}, ("P227",))
-    pred_items: dict[str, list[str]] = {}
-    for g, qs in raw_pred.items():
-        pb = by_gnd.get(g)
-        ok = [q for q in qs if q in pred_labels and pb and names_match([pb.name, *pb.variants],
-                                                                         list(pred_labels[q]["labels"].values()))[1] >= E.PRED_NAME_MIN]
-        if ok:
-            pred_items[g] = ok
-    log.info("P571: Vorgänger-GND an Items %d, davon mit passendem Namen %d", len(raw_pred), len(pred_items))
-    classes = sorted({c for _, e, _ in pairs for c in E._values(e, "P31") if isinstance(c, str)})
-    building: set[str] = set()
-    glam = " ".join("wd:" + k for k in E.GENERIC)
-    for i in range(0, len(classes), 100):
-        values = " ".join("wd:" + c for c in classes[i:i + 100])
-        for r in wd.query(f"""SELECT DISTINCT ?c WHERE {{ VALUES ?c {{ {values} }} ?c wdt:P279* wd:{E.STRUCTURE} .
-  FILTER NOT EXISTS {{ VALUES ?g {{ {glam} }} ?c wdt:P279* ?g . }} }}"""):
-            building.add(r["c"].rsplit("/", 1)[-1])
-    log.info("P571: %d Bauwerk-Klassen", len(building))
-
-    # 6. Vorschläge
+    # 5. Vorschläge
     props: list = []
     for q, e, b in pairs:
         props += E.id_proposals(q, e, b, owners)
-        props += [x for x in (E.inception_proposal(q, e, b, pred_items, building), E.place_proposal(q, e, b, districts),
-                              E.class_proposal(q, e, b, class_map, class_root)) if x]
+        props += [x for x in (E.place_proposal(q, e, b, districts), E.class_proposal(q, e, b, class_map, class_root)) if x]
 
-    # 7. Nachprüfung eingespielter GND-P571 (einzige Fundstelle GND, ohne Qualifikator): volle Aussagen laden.
-    # Auch Items mit mehreren GND (dort steht oft die Vorgänger-GND am selben Item)
-    def matching(q: str, e: dict) -> list:
-        return [b for b in bodies_of.get(q, []) if b.start_year and any(
-            s["value"] == f"+{b.start_year:04d}-00-00T00:00:00Z" and s["refs"] == 1 and not s["quals"]
-            for s in e["claims"].get("P571", []))]
-
-    review = sorted((q for q, e in ents.items() if matching(q, e)), key=lambda x: int(x[1:]))
-    full: dict = {}
-    for i in range(0, len(review), 50):
-        d = client.get_json(config.WIKIDATA_API, params={"action": "wbgetentities", "ids": "|".join(review[i:i + 50]),
-                                                         "props": "claims", "format": "json"})
-        full.update((d or {}).get("entities", {}))
-    # Bauwerk-Klassen auch für Items außerhalb von `pairs`
-    extra = sorted({c for q in review for c in E._values(ents[q], "P31") if isinstance(c, str)} - set(classes))
-    for i in range(0, len(extra), 100):
-        values = " ".join("wd:" + c for c in extra[i:i + 100])
-        for r in wd.query(f"""SELECT DISTINCT ?c WHERE {{ VALUES ?c {{ {values} }} ?c wdt:P279* wd:{E.STRUCTURE} .
-  FILTER NOT EXISTS {{ VALUES ?g {{ {glam} }} ?c wdt:P279* ?g . }} }}"""):
-            building.add(r["c"].rsplit("/", 1)[-1])
-    for q in review:
-        for b in matching(q, ents[q]):
-            x = E.inception_review(q, ents[q], full.get(q, {}).get("claims", {}).get("P571", []), b, pred_items, building)
-            if x:
-                props.append(x)
-                break
-    log.info("P571-Nachprüfung: %d Kandidaten, löschen %d, P518 nachtragen %d", len(review),
-             sum(x.action == "loeschen" for x in props), sum(x.action == "qualifizieren" for x in props))
-
-    # 8. Ausgabe
+    # 6. Ausgabe
     tag = f"gnd_{country}"
     files = []
-    for prop, label in (("P214", "neu"), ("P213", "neu"), ("P571", "neu"), ("P131", "neu"), ("P31", "ersetzen")):
+    for prop, label in (("P214", "neu"), ("P213", "neu"), ("P131", "neu"), ("P31", "ersetzen")):
         groups = [x.commands(date) for x in props if x.prop == prop and x.action == "neu"]
         files += export.write_qs_groups(groups, prop, tag, label, date)
     lab = {q: (e["labels"].get("de") or e["labels"].get("mul") or next(iter(e["labels"].values()), "")) for q, e in ents.items()}
-    gnd_of = {q: ", ".join(b.gnd for b in bs) for q, bs in bodies_of.items()}
-
-    def hint(x) -> str:
-        return f"## {x.qid} „{_flat(lab.get(x.qid, ''))}“ (GND {gnd_of.get(x.qid, '')}) – {x.note}"
-
-    # eigene P571 aus einem Satz mit Vorgänger: löschen (Beschreibung mit ##, Befehl direkt)
-    files += export.write_qs_groups([[hint(x), *x.commands(date)] for x in props if x.action == "loeschen"],
-                                    "P571", tag, "loeschen", date)
-    # eigene P571 an Items mit Gebäudehinweisen: P518 nachtragen (immer zutreffend, das Jahr stammt aus dem
-    # GND-Satz der Körperschaft) → direkt
-    files += export.write_qs_groups([x.commands(date) for x in props if x.action == "qualifizieren"],
-                                    "P571", tag, "p518_neu", date)
+    gnd_of = {q: b.gnd for q, _, b in pairs}
     report = export.out_path(date, f"anreicherung_{tag}", ".csv")
     with report.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, delimiter=";")
-        w.writerow(["qid", "label", "gnd", "property", "wert", "entfernt", "aktion", "qualifikatoren", "hinweis"])
+        w.writerow(["qid", "label", "gnd", "property", "wert", "entfernt", "aktion", "hinweis"])
         for x in props:
-            w.writerow([x.qid, lab.get(x.qid, ""), gnd_of.get(x.qid, ""), x.prop, x.value, x.remove, x.action,
-                        x.qualifiers.strip().replace("\t", " "), x.note])
+            w.writerow([x.qid, lab.get(x.qid, ""), gnd_of.get(x.qid, ""), x.prop, x.value, x.remove, x.action, x.note])
     counts = Counter((x.prop, x.action) for x in props)
     return {"date": date, "country": country, "items": len(pairs), "counts": counts,
             "files": [p.name for p in files], "report": report.name, "map": str(map_path),
             "map_open": sum(1 for t in need if t not in class_map)}
+
+
+# --- Datumsangaben aus der GND (P571, P576, P227-Qualifikatoren) ------------------------------
+def _building_classes(wd: Wikidata, classes: Iterable[str]) -> set[str]:
+    """P31-Klassen, die Bauwerke sind (Unterklasse von Q811979), aber nicht Museum/Bibliothek/Archiv
+    (Kunstmuseum ist zugleich Museumsgebäude → kein Gebäudehinweis)."""
+    from . import gnddates as D
+
+    classes = sorted({c for c in classes if isinstance(c, str)})
+    glam = " ".join("wd:" + k for k in D.GENERIC)
+    out: set[str] = set()
+    for i in range(0, len(classes), 100):
+        values = " ".join("wd:" + c for c in classes[i:i + 100])
+        for r in wd.query(f"""SELECT DISTINCT ?c WHERE {{ VALUES ?c {{ {values} }} ?c wdt:P279* wd:{D.STRUCTURE} .
+  FILTER NOT EXISTS {{ VALUES ?g {{ {glam} }} ?c wdt:P279* ?g . }} }}"""):
+            out.add(r["c"].rsplit("/", 1)[-1])
+    return out
+
+
+def _full_entities(client: CachedClient, qids: Iterable[str]) -> dict[str, dict]:
+    """Volle Aussagen (Rang, Qualifikatoren, Fundstellen), Labels und Aliase über die Wikidata-API."""
+    out: dict[str, dict] = {}
+    qids = sorted(set(qids), key=lambda x: int(x[1:]))
+    for i in range(0, len(qids), 50):
+        d = client.get_json(config.WIKIDATA_API, params={"action": "wbgetentities", "ids": "|".join(qids[i:i + 50]),
+                                                         "props": "claims|labels|aliases", "format": "json"})
+        out.update((q, e) for q, e in (d or {}).get("entities", {}).items() if "missing" not in e)
+    return out
+
+
+def write_gnd_date_files(props: list, lab: dict[str, str], gnd_of: dict[str, str], tag: str, date: str) -> list:
+    """QS-Dateien der Datumsvorschläge (glamsync/gnddates.py): direkte Dateien und auskommentierte
+    Prüfdateien (`## ` Hinweis, `#` Befehl), je Item eine Gruppe. Auch für `scientists institutionen`."""
+    from . import gnddates as D
+
+    def hint(x) -> str:
+        return f"## {x.qid} „{_flat(lab.get(x.qid, ''))}“ (GND {gnd_of.get(x.qid, '')}) – {x.rule}" + \
+               (f": {x.note}" if x.note else "")
+
+    def grouped(sel, commented: bool) -> list[list[str]]:
+        """Je Item eine Gruppe; Prüfzeilen: Beschreibung mit '## ', Befehl mit '#'."""
+        by_item: dict[str, list] = {}
+        for x in props:
+            if sel(x):
+                by_item.setdefault(x.qid, []).append(x)
+        out = []
+        for q, xs in by_item.items():
+            lines = [hint(x) for x in xs if commented or x.action == D.LOESCHEN]
+            lines += [("#" if commented else "") + c for x in xs for c in x.commands(date)]
+            out.append(lines)
+        return out
+
+    start = ("P571", "P1365", "P807")
+    files = []
+    files += export.write_qs_groups(grouped(lambda x: x.prop == "P227" and x.action == D.QUALIFIZIEREN, False),
+                                    "P227", tag, "zeitraum", date)
+    files += export.write_qs_groups(grouped(lambda x: x.prop == "P571" and x.action == D.NEU, False),
+                                    "P571", tag, "neu", date)
+    files += export.write_qs_groups(grouped(lambda x: x.prop == "P576" and x.action == D.NEU, False),
+                                    "P576", tag, "neu", date)
+    files += export.write_qs_groups(grouped(lambda x: x.prop in start and x.action == D.PRUEFEN, True),
+                                    "P571", tag, "pruefen", date)
+    files += export.write_qs_groups(grouped(lambda x: x.prop not in start and x.action == D.PRUEFEN, True),
+                                    "P576", tag, "pruefen", date)
+    for prop in ("P571", "P576"):
+        files += export.write_qs_groups(grouped(lambda x: x.prop == prop and x.action == D.LOESCHEN, False),
+                                        prop, tag, "loeschen", date)
+    files += export.write_qs_groups(grouped(lambda x: x.action == D.LOESCHEN_PRUEFEN, True), "P571", tag,
+                                    "loeschen_pruefen", date)
+    files += export.write_qs_groups(grouped(lambda x: x.prop == "P571" and x.action == D.QUALIFIZIEREN, False),
+                                    "P571", tag, "p518_neu", date)
+    return files
+
+
+def gnd_dates(client: CachedClient, country: str = "Q183") -> dict:
+    """Gründung, Auflösung und Zeitraum der Namensphase aus der GND – nach der Bedeutung des Datums in
+    der Kette der GND-Sätze (siehe glamsync/gnddates.py). Schreibt nur Dateien."""
+    from . import gnddates as D
+    from .sources import gnd as gnd_src
+
+    if country not in gnd_src.COUNTRY_GROUPS:
+        raise SystemExit(f"--country für die GND: {', '.join(gnd_src.COUNTRY_GROUPS)}")
+    gnd_table()
+    wd = Wikidata(client, patient=True)
+    date = export.today()
+
+    # 1. GND-Sätze des Landes; Nachbarn (Vorgänger/Nachfolger) auch aus anderen Ländern
+    by_gnd = {b.gnd: b for b in gnd_src.load_table(config.GND_TABLE)}
+    own = {b.gnd for b in by_gnd.values() if b.country in gnd_src.COUNTRY_GROUPS[country]}
+    neighbors = {n for g in own for n in (*by_gnd[g].predecessors, *by_gnd[g].successors)}
+    log.info("GND %s: %d Sätze, %d Nachbarsätze", country, len(own), len(neighbors - own))
+
+    # 2. Wikidata: wer trägt welche GND (ohne deprecated), volle Aussagen der Items
+    holders = wd.lookup("P227", own | neighbors)
+    items = {q for g in own for q in holders.get(g, [])}
+    others = {q for g in neighbors for q in holders.get(g, [])} - items
+    log.info("Wikidata: %d Items mit GND des Landes, %d weitere mit Nachbar-GND – lade Aussagen", len(items), len(others))
+    ents = _full_entities(client, items | others)
+
+    def labels(e: dict) -> list[str]:
+        return [x["value"] for x in e.get("labels", {}).values()] + \
+               [a["value"] for xs in e.get("aliases", {}).values() for a in xs]
+
+    ctx = D.Context(holders=holders, labels={q: labels(e) for q, e in ents.items()},
+                    current_year=int(date[:4]))
+    ctx.building_classes = _building_classes(wd, {c for q in items if q in ents
+                                                  for c in D.values(ents[q].get("claims", {}), "P31")})
+    log.info("Bauwerk-Klassen: %d", len(ctx.building_classes))
+
+    # 3. Regeln je Item (nur Sätze des Landes; Items mit GND anderer Länder bleiben deren Lauf)
+    props: list = []
+    bodies_of: dict[str, list] = {}
+    for q in sorted(items, key=lambda x: int(x[1:])):
+        e = ents.get(q)
+        if not e:
+            continue
+        claims = e.get("claims", {})
+        gnds = [v for v in D.values(claims, "P227") if isinstance(v, str)]
+        bodies = [by_gnd[g] for g in dict.fromkeys(gnds) if g in by_gnd]
+        if not any(b.gnd in own for b in bodies):
+            continue
+        bodies_of[q] = bodies
+        props += D.item_proposals(q, claims, bodies, ctx)
+
+    # 4. Ausgabe
+    lab = {q: (e.get("labels", {}).get("de") or e.get("labels", {}).get("mul") or next(iter(e.get("labels", {}).values()), {})
+               ).get("value", "") for q, e in ents.items()}
+    gnd_of = {q: ", ".join(b.gnd for b in bs) for q, bs in bodies_of.items()}
+    tag = f"gnd_{country}"
+
+    files = write_gnd_date_files(props, lab, gnd_of, tag, date)
+    report = export.out_path(date, f"gnd_daten_{country}", ".csv")
+    with report.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh, delimiter=";")
+        w.writerow(["qid", "label", "gnd_item", "gnd_satz", "property", "wert", "aktion", "regel", "qualifikatoren",
+                    "hinweis"])
+        for x in props:
+            w.writerow([x.qid, lab.get(x.qid, ""), gnd_of.get(x.qid, ""), x.gnd, x.prop, x.value, x.action, x.rule,
+                        x.qualifiers.strip().replace("\t", " "), x.note])
+    counts = Counter((x.rule, x.action) for x in props)
+    kinds = Counter((D.start_kind(by_gnd[g]), D.end_kind(by_gnd[g])) for g in own)
+    summary = {"date": date, "country": country, "records": len(own), "items": len(bodies_of), "counts": counts,
+               "kinds": kinds, "files": [p.name for p in files], "report": report.name,
+               "dump": gnd_src.table_meta(config.GND_TABLE).get("dump")}
+    export.write_gnd_dates_summary(summary, export.out_path(date, f"gnd_daten_{country}", ".md"))
+    return summary
 
 
 # --- Websites (P856) aus ISIL-Register, GND, Museen in Österreich, Europeana, DDB ---------------
@@ -1795,15 +2037,44 @@ def _virtual_classes(wd: Wikidata, ents: dict[str, dict]) -> set[str]:
     return virtual
 
 
-def _isil_sites(client: CachedClient) -> dict:
-    """ISIL → Standort laut deutschem ISIL-Verzeichnis."""
+def _isil_sites(client: CachedClient, prefix: str = "DE") -> dict:
+    """ISIL → Standort laut ISIL-Verzeichnis (CH: Liste der Nationalbibliothek)."""
     from . import locations as L
     from .sources import registry as reg_src
 
-    sites = {r.value.upper(): L.site_from_record(r) for r in reg_src.fetch_isil(client, "DE")}
-    log.info("ISIL DE: %d Einträge, %d mit Koordinaten, %d mit AGS", len(sites),
+    records = reg_src.fetch_isil_ch(client) if prefix == "CH" else reg_src.fetch_isil(client, prefix)
+    sites = {r.value.upper(): L.site_from_record(r) for r in records}
+    log.info("ISIL %s: %d Einträge, %d mit Koordinaten, %d mit AGS", prefix, len(sites),
              sum(s.lat is not None for s in sites.values()), sum(bool(s.ags) for s in sites.values()))
     return sites
+
+
+def _city_index(wd: Wikidata, key: str) -> tuple[dict[str, str], dict[str, set[str]]]:
+    """Aktuelle Gemeinden mit Schlüssel `key` (AT, CH): (QID → deutscher Name, Ortsname → QIDs).
+    Kantonskürzel und Klammerzusätze („Wil SG“) zählen nicht zum Namen."""
+    from collections import defaultdict
+
+    from . import descriptions as D
+    from . import locations as L
+
+    classes = " ".join(f"wd:{c}" for c in sorted(D.MUNICIPALITY_KEYS[key]))
+    names: dict[str, str] = {}
+    index: dict[str, set[str]] = defaultdict(set)
+    for r in wd.query(f"""
+SELECT ?item ?lang ?label WHERE {{
+  VALUES ?class {{ {classes} }}
+  ?item wdt:P31 ?class ; p:{key} ?s ; rdfs:label ?label .
+  BIND(LANG(?label) AS ?lang) FILTER(?lang IN ("de", "fr", "it", "mul"))
+  FILTER NOT EXISTS {{ ?s pq:P582 ?end }}
+  FILTER NOT EXISTS {{ ?item wdt:P576 [] }}
+}}"""):
+        q = r["item"].rsplit("/", 1)[-1]
+        name = re.sub(r"\s*\([^)]*\)$| [A-Z]{2}$", "", r["label"])
+        index[L.norm_place(name)].add(q)
+        if r["lang"] == "de":
+            names[q] = name
+    log.info("Gemeinden mit %s: %d", key, len({q for v in index.values() for q in v}))
+    return names, index
 
 
 def _ags_index(wd: Wikidata) -> tuple[dict, dict, dict[str, str]]:

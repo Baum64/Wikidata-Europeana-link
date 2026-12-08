@@ -224,13 +224,110 @@ Ergebnis 16.11.2026 (Kandidaten-Pool mit Unterklassen):
 | ungültige Werte → Löschvorschlag | 1 | 0 |
 | nicht im Register → Löschvorschlag (prüfen) / nur Bericht | 9 / 1 | 11 / 84 |
 
+### Italien (ICCU) und Archives Portal Europe
+
+```bash
+python -m glamsync registry --source iccu   # Anagrafe delle biblioteche italiane → P791 (IT-*), Land Q38
+python -m glamsync registry --source ape    # Archives Portal Europe → P7764, europaweit (APE_API_KEY nötig)
+```
+
+| Quelle | Schnittstelle | Inhalt | Fundstelle in QS |
+|---|---|---|---|
+| Anagrafe delle biblioteche italiane (ICCU) | `https://opendata.anagrafe.iccu.sbn.it/biblioteche.zip` (JSON, täglich, CC0); liegt als `data/iccu_biblioteche.zip`, höchstens täglich neu | ~19.600 Bibliotheken: ISIL, Name, frühere/andere Namen, Adresse, ISTAT-Code, Koordinaten, Kontakte, Typ, Träger, Status; Nebenkennungen ACNP, RISM, CEI | S248 = Q19753501 |
+| Archives Portal Europe | `POST https://api.archivesportaleurope.net/ApeApi/services/institute/getInstitutes` (50 je Seite, Kopfzeile `APIkey`) | nur Archive, deren Land die Daten als CC0 freigegeben hat: Name, Land, `repositoryCode` (= P7764, meist eine ISIL) | S248 = Q15427386 |
+
+Den APE-Schlüssel gibt es nach Registrierung unter <https://www.archivesportaleurope.net/get-api-key>;
+er gehört als `APE_API_KEY=…` in die `.env`.
+
+Ablauf wie oben, dazu:
+
+- **Nebenschlüssel**: Einträge ohne sicheren Treffer, deren ACNP- (P10667), RISM- (P11550) oder
+  CEI-Kennung (P8199, nur Bibliotheken `CEI…B…`) bzw. – beim APE – deren ISIL (P791) an genau
+  einem Item steht → `kandidat_sicher` (QS neu); hat das Item schon einen anderen Wert → `konflikt`.
+- **Name außerhalb des Pools**: Einträge ohne Treffer, deren Name exakt als Label/Alias eines
+  anderen Items vorkommt (ICCU: Sprachen it/mul/en, Item am selben Ort oder ohne Ortsangabe; APE:
+  Landessprachen + mul/en, Item im selben Land) → `kandidat_schwach`, **kein** neues Item.
+- Der ICCU-Pool umfasst Bibliotheken, Archive und Museen in Italien; Labels und Aliasse werden
+  zusätzlich auf Italienisch und `mul` geladen.
+- Der APE hat keinen Pool (kein Ort im Datensatz) und keine Löschvorschläge (die API liefert nur
+  einen Teil der Archive).
+
+**Neue Items werden nur vorgeschlagen, nichts wird angelegt:**
+
+| Datei | Inhalt |
+|---|---|
+| `<datum>_P791_iccu_Q38_neue_items_pruefen_partNN.txt` | auskommentierte CREATE-Blöcke für bestehende Bibliotheken ohne Treffer: `## ISIL · Name · Ort (Provinz) · Typ · Träger · URL`, darunter `#CREATE`, `#LAST|Lit`, `Dit`/`Dde`/`Den` („biblioteca specializzata ad Agrigento“), P31 (nach Typ der Anagrafe), P17, P131 (ISTAT-Code → Comune), P625, P6375, P281, P791, ACNP/RISM/CEI, P856 (nur bei genau einer Website) – alles mit Quelle. Ausgelassen: Status „non più esistente“, „confluita“, „non censita“ u. Ä., Namensgleiche im selben Comune |
+| `<datum>_P7764_ape_europa_kandidaten_pruefen_partNN.txt` | auskommentierte P7764-Befehle für gleichnamige Archive im selben Land |
+| `<datum>_<P>_mnm_<quelle>_<land>.csv` | Mix'n'match-Katalog aller Einträge ohne Treffer (ICCU ohne „Altri istituti collegati“ und reine Büchermagazine) |
+
+Ergebnis ICCU 07.12.2026 (19.631 Einträge, Pool 35.242 Items; Laufzeit ~3 h wegen Drosselung durch
+query.wikidata.org, Pool liegt danach in `data/`):
+
+| Status | Anzahl |
+|---|---|
+| vorhanden / prüfen | 14.505 / 175 |
+| sicher (QS neu), davon über ACNP/RISM/CEI | 91 / 15 |
+| stark (Kandidaten-QS) | 2 |
+| schwach (CSV), davon Name außerhalb des Pools | 1.175 / 5 |
+| konflikt / mehrdeutig | 9 / 30 |
+| kein Treffer | 3.644 – davon 3.185 laut Anagrafe nicht aktiv (geschlossen, zusammengelegt, nicht erfasst) |
+| neue Items vorgeschlagen (Prüfdatei) | 459 (6 ohne P131) |
+| Mix'n'match | 3.449 |
+| nicht im Register → Löschvorschlag (prüfen) / nur Bericht | 10 / 16 |
+
+Stichprobe: 10 von 10 zufälligen Neuanlage-Vorschlägen ergaben in der Wikidata-Volltextsuche keinen Treffer.
+
+### Schweden (LIBRIS Biblioteksdatabasen)
+
+```bash
+python -m glamsync registry --source libris   # LIBRIS-Sigel → P13421, Land Q34
+```
+
+| Quelle | Schnittstelle | Inhalt | Fundstelle in QS |
+|---|---|---|---|
+| LIBRIS Biblioteksdatabasen (Kungliga biblioteket) | `https://biblioteksdatabasen.libris.kb.se/api?dump=true&start=N` (JSON, 200 je Seite, nur aktive Sätze); einzelne Sigel mit `?sigel=…` (auch geschlossene) | ~4.300 Bibliotheken (3.700 in Schweden, dazu NO/DK/FI): Sigel, Name, Typ, Kommunkod, Koordinaten, Adressen, Website, Träger | S248 = Q55502519 |
+
+Ablauf wie bei der ICCU, mit diesen Unterschieden:
+
+- Abgeglichen werden nur die schwedischen Einträge. Sigel aus Norwegen, Dänemark und Finnland
+  zählen aber als bekannt und erscheinen nicht in der Bereinigung.
+- Der Datensatz enthält keine ISIL, deshalb gibt es weder P791 noch einen Nebenschlüssel.
+  Der Vergleich der Sigel ignoriert Groß-/Kleinschreibung.
+- Wikidata-Sigel, die im Abzug fehlen, werden einzeln nachgefragt. Geschlossene Bibliotheken
+  (`alive: false`) behalten ihr Sigel, nur wirklich unbekannte Sigel landen in der Bereinigung.
+- Pool: Bibliotheken, Archive und Museen in Schweden; Labels und Aliasse zusätzlich auf Schwedisch
+  und `mul`. Die Namenssuche außerhalb des Pools läuft in sv/mul/en, nur für Items am selben Ort.
+- Neue Items (`<datum>_P13421_libris_Q34_neue_items_pruefen_partNN.txt`): `Lsv`, `Dsv`/`Dde`/`Den`
+  („folkbibliotek i Båstad“), P31 nach Bibliothekstyp (Bokbuss → mobile library), P17, P131
+  (Kommunkod → P525), P625, P6375, P281, P13421, P856.
+  - Nur in Mix'n'match, kein CREATE: Firmen-, Museums- und KB-interne Bibliotheken sowie Einträge
+    ohne Typ.
+  - Gar nicht berücksichtigt: Bibliografien, Verlage und Testsigel.
+
+Ergebnis LIBRIS 07.12.2026 (3.697 schwedische Einträge, Pool 5.752 Items):
+
+| Status | Anzahl |
+|---|---|
+| vorhanden / prüfen | 2.228 / 32 |
+| sicher (QS neu) | 69 |
+| stark (Kandidaten-QS) | 22 |
+| schwach (CSV), davon Name außerhalb des Pools | 370 / 222 |
+| konflikt / mehrdeutig | 0 / 6 (u. a. fünf KB-Sigel → Q953058) |
+| kein Treffer | 970 |
+| neue Items vorgeschlagen (Prüfdatei) | 640 (72 ohne P131, weil LIBRIS keinen Kommunkod führt) |
+| Mix'n'match | 842 |
+| Wikidata-Sigel nicht im Abzug: geschlossen / unbekannt (Löschvorschlag prüfen) | 113 / 1 |
+
+Stichprobe: 10 von 12 zufälligen Neuanlage-Vorschlägen wurden in der Wikidata-Volltextsuche geprüft, 2 Abfragen
+scheiterten an der Drosselung. Ein Fall ist eine Dublette: „Riksdagens utredningstjänst“ (Q10655171) hat kein P31,
+deshalb findet die Namenssuche das Item nicht.
+
 ## GND-Dump: Körperschaften ↔ Wikidata (P227)
 
 ```bash
 python -m glamsync fetch --source gnd                          # Tabelle aus dem Dump erzeugen (~3 min, nur bei neuem Dump)
 python -m glamsync registry --source gnd --country Q183 --limit 50   # Trockenlauf
 python -m glamsync registry --source gnd --country Q183        # Deutschland (inkl. DDR und Deutsches Reich)
-python -m glamsync registry --source gnd --country Q183 --propose-dates   # zusätzlich P580/P582 an P227
 python -m glamsync registry --source gnd --country Q183 --include-historical  # auch aufgelöste/frühere Namen
 python -m glamsync export-mnm --country Q183                   # Mix'n'match-Dateien (CSV) erneut schreiben
 python -m glamsync export-mnm --country Q183 --include-historical
@@ -363,36 +460,10 @@ P571 und P576 des Items live und füllt im Bericht die Spalten `gnd_zeitraum`, `
 | `vorgaenger_gnd` | Item trägt die GND einer früheren Namensform |
 | `p576_nur_in_wikidata` | GND ohne Ende, Item mit P576 |
 
-**`--propose-dates`** (Standard aus) schreibt den Zeitraum des GND-Satzes als **Qualifikator an die
-P227-Aussage**: P580 (Startzeitpunkt) und P582 (Endzeitpunkt), jeweils mit Jahresgenauigkeit. Die
-Angaben beschreiben, wann der GND-Satz bzw. die Namensform galt, und nicht Gründung oder Auflösung
-der Einrichtung. Deshalb gibt es keine P571 am Item und P576 nur im Sonderfall unten. Ein Ende in der GND ist meist eine
-Umbenennung und als Datum der Einrichtung oft falsch. Auch frühere Namensformen bekommen ihren
-Zeitraum. Bedingungen:
-- Status `vorhanden` (GND an genau einem Item) und genau eine nicht-deprecated P227-Aussage mit
-  diesem Wert;
-- das Jahr ist genau (kein „ca.“, kein Jahrhundert, kein `19XX`, kein kombiniertes Feld, nur ein Wert);
-- keine Vorschläge bei mehreren Beginn- oder Endwerten. Das sind Wiedereröffnungen, z. B.
-  Schlossmuseum Darmstadt `1924 / 1965–1944`;
-- keine Jahre in der Zukunft, Beginn nicht nach Ende;
-- **keine Dopplung:** Hat die Aussage schon einen P580 bzw. P582 (gleich welcher Wert, auch
-  „unbekannter Wert“), wird dieser Qualifikator nicht ergänzt.
-
-QuickStatements ergänzt bei gleichem P227-Wert die vorhandene Aussage und legt keine zweite an.
-Eine eigene Fundstelle bekommt der Qualifikator nicht; er stammt aus dem Satz, auf den die
-Aussage selbst verweist.
-
-**P576 bei aufgelösten Einrichtungen** (ebenfalls `--propose-dates`): Für Items mit Anmerkung
-`historisch_in_wikidata` (GND abgeschlossen, ohne Nachfolger; Item ohne P576) wird das GND-Endjahr als
-P576 vorgeschlagen, mit Jahresgenauigkeit und Quelle S248 Q36578 + S227 (GND-ID) + S813. Es gelten
-dieselben Bedingungen wie oben: genaues Jahr, ein Wert, nicht in der Zukunft, Beginn nicht nach Ende.
-Ist schon irgendeine P576-Aussage vorhanden, auch deprecated oder „unbekannter Wert“, entsteht kein
-Vorschlag.
-
-| Datei | Bedingung |
-|---|---|
-| `<datum>_P576_gnd_<land>_neu_partNN.txt` | P571 des Items enthält das genaue GND-Beginnjahr (gleiche Lebensdauer), und das Item trägt keine weitere P227, die laut GND offen ist |
-| `<datum>_P576_gnd_<land>_pruefen_partNN.txt` | sonst, auskommentiert (`## ` Grund, `#` Befehl). Hier endete oft nur ein GND-Satz (Teil, Phase, Ost/West), und die Einrichtung besteht weiter, z. B. Hamburg Museum (GND 2006–2015, P571 1908) |
+Vorschläge für Gründung (P571), Auflösung (P576) und den Zeitraum an P227 macht seit 05.12.2026 das
+Kommando `gnd-daten` (siehe „Gründung, Auflösung und Zeitraum aus der GND“). Die frühere Option
+`--propose-dates` ist entfallen: Sie deutete jedes GND-Ende ohne Nachfolger als Auflösung und
+prüfte Fusionen nicht.
 
 **Umgelenkte und gelöschte P227 in Wikidata.** Geprüft werden alle P227-Werte des Pools und alle
 alten IDs, deren Endziel eine Einrichtung des Laufs ist. Ketten werden bis zum Endziel aufgelöst.
@@ -445,7 +516,6 @@ geprüft werden, und die Koordinaten der GND bezeichnen nur den Ortsmittelpunkt.
 - `out/<datum>/<datum>_P227_register_gnd_<land>_formatfehler.csv` – P227-Formatbefunde im Pool
 - `out/<datum>/<datum>_P227_register_gnd_<land>_umlenkungen.csv` – P227 auf umgelenkte/gelöschte GND
 - `out/<datum>/<datum>_P227_gnd_<land>_korrektur_partNN.txt` – Korrekturen (je 500 Zeilen)
-- `out/<datum>/<datum>_P227_gnd_<land>_zeitraum_partNN.txt` – Qualifikatoren P580/P582, nur mit `--propose-dates`
 - `out/<datum>/<datum>_P227_mnm_gnd_<typ>_<land>.csv` – Mix'n'match
 - `data/gnd_results_<land>_<datum>.json` – Grundlage für `export-mnm`
 
@@ -468,8 +538,8 @@ geprüft werden, und die Koordinaten der GND bezeichnen nur den Ortsmittelpunkt.
 - Mix'n'match: 7.466 Zeilen in 9 CSV-Dateien. Größte Dateien: Museum DE 2.996, Bibliothek DE 2.997,
   Archiv DE 957, Bibliothek DR 398.
 
-**Ergebnis 22.11.2026 mit Zeitraum und Umlenkungen** (`--propose-dates`, Umlenkungsdatei vom
-13.11.2026):
+**Ergebnis 22.11.2026 mit Zeitraum und Umlenkungen** (damals mit `--propose-dates`, heute `gnd-daten`;
+Umlenkungsdatei vom 13.11.2026):
 
 | Status | DE (Q183) | AT (Q40) | CH (Q39) |
 |---|---:|---:|---:|
@@ -857,7 +927,7 @@ QuickStatements ergänzen nur:
 
 | Art | Wert |
 |---|---|
-| `Lmul` | das **vorhandene** Label in einer Landessprache: Amtssprachen des Staates (P37 → P424, `no` → `nb`/`nn`), dazu Regionalsprachen (`REGIONAL` in `glamsync/labels.py`: z. B. ca/eu/gl in Spanien, de/fr/fur in Italien, hsb/dsb/fy/nds in Deutschland, se in Skandinavien) |
+| `Lmul` | das **vorhandene** Label in einer Landessprache: Amtssprachen des Staates (P37 → P424, `no` → `nb`/`nn`), dazu Regionalsprachen (`REGIONAL` in `glamsync/labels.py`: z. B. ca/eu/gl in Spanien, de/fr/fur in Italien, hsb/dsb/fy/nds in Deutschland, se in Skandinavien). Nicht, wenn das Item schon ein deutsches **und** ein französisches Label hat (seit 05.12.2026; Len bleibt dann möglich). |
 | `Len` | der offizielle englische Name (P1448, Sprache en). Sonst der englische Name der verknüpften Europeana-Organisation, wenn Europeana auch einen Namen in der Landessprache führt oder der Name schon englischer Alias ist. Verknüpft heißt: P7704 in Wikidata, sonst die einzige sameAs-QID; ein Europeana-Name muss einem Label oder Alias gleichen. |
 
 Es entstehen keine eigenen Übersetzungen. Nur in den Bericht
@@ -884,6 +954,13 @@ bekommt keine bloße Orts-Klammer. Eine deutsche Orts-Klammer am Ende wird aufge
 Gehört die Klammer zum Ortsnamen („… Falkenberg (Elster)“), bleibt der Name. Alle anderen Namen mit
 Klammern stehen auskommentiert in `<datum>_Lmul_<land>_pruefen_partNN.txt`.
 
+**Denkmal-Einträge** (seit 04.12.2026): Items aus Denkmallisten (Österreich P2951, Frankreich
+Mérimée P380) tragen oft eine Beschreibung des Bauwerks als Label. Ihr Name wird nur dann als mul
+vorgeschlagen, wenn er wie ein Einrichtungsname aussieht. Sonst kommt er in dieselbe Prüfdatei:
+kein Wort wie Museum, Bibliothek, Archiv, Galerie, Sammlung („Bürgerhaus“); Angabe zur Nutzung
+(„Ehem. Wohnhaus“, „sog.“, „heute“, „Ancien …“); Aufzählung oder Gebäudeteil („Heimatmuseum, Altes
+Rathaus“, „Backofen im Freilichtmuseum“); nur die Art („Heimatmuseum“).
+
 **Lauf 27.11.2026** (51 Staaten einschließlich Königreich Dänemark/Niederlande): 29.091 Items ohne
 mul- und en-Label → **26.504 `Lmul`**, davon DE 7.972, IT 3.858, SE 3.855, CZ 1.817, LV 1.536,
 AT 1.426, FR 1.230. **0 `Len`**: Items mit englischem P1448 haben schon ein en-Label, und die mit
@@ -894,45 +971,93 @@ Landessprachen, 377 Anführungszeichen, 215 Label nur in fremder Sprache, 24 feh
 Bei rund 4.700 Items mit mehreren Labels ist das zweite fast immer eine maschinelle Übersetzung
 (meist id: „Perpustakaan …“, auch hy); sie wird nicht übernommen.
 
-## Deutsche Beschreibungen: „<Art> in <Ort>, Deutschland“
+## Deutsche Beschreibungen: „<Art> in <Ort>, <Land>“
 
 ```bash
-python -m glamsync descriptions --country Q183     # Pilot, zunächst nur Deutschland
+python -m glamsync descriptions --country Q183     # Deutschland
+python -m glamsync descriptions --country Q40      # Österreich
+python -m glamsync descriptions --country Q39      # Schweiz
+python -m glamsync descriptions --country Q142     # Frankreich
+python -m glamsync descriptions --country Q38      # Italien
+python -m glamsync descriptions --country Q31      # Belgien
+python -m glamsync descriptions --country Q55      # Niederlande
+python -m glamsync descriptions --country Q29      # Spanien
+python -m glamsync descriptions --country Q36      # Polen
+python -m glamsync descriptions --country Q35      # Dänemark
+# übrige EU-Staaten und Ukraine: Q45 Q27 Q32 Q34 Q33 Q191 Q211 Q37 Q213 Q214
+# Q28 Q215 Q224 Q218 Q219 Q41 Q229 Q233 Q212
 ```
 
-Grundmenge sind alle Museen, Bibliotheken und Archive (P31/P279*) mit P17 = Deutschland. Items,
+Grundmenge sind alle Museen, Bibliotheken und Archive (P31/P279*) mit P17 = gewähltes Land. Items,
 Orte und Klassen werden live gelesen. Labels werden dabei nicht verändert: Laut
 [Help:Label](https://www.wikidata.org/wiki/Help:Label) gehört die Unterscheidung nach dem Ort in
 die Beschreibung (Entscheidung 04.12.2026).
 
 | Datei | Inhalt |
 |---|---|
-| `<datum>_Dde_Q183_neu_partNN.txt` | Items ohne deutsche Beschreibung |
-| `<datum>_Dde_Q183_schaerfen_partNN.txt` | vorhandene Beschreibung ist nur die Art, höchstens mit „in Deutschland“ („Museum in Deutschland“, „Bibliothek“) – **überschreibt** sie; die Art bleibt, der Ort kommt dazu |
-| `<datum>_Dde_Q183_bundesland_partNN.txt` | vorhandene Beschreibung ist die Art mit einem Flächenland („Archiv in Bayern“) – **überschreibt** sie; die Gemeinde ersetzt das Land, wenn dessen Nummer zum Gemeindeschlüssel passt |
-| `<datum>_Dde_Q183_pruefen_partNN.txt` | Zweifelsfälle, auskommentiert (`## ` Beschreibung, `#Q…` Befehl) |
-| `<datum>_Dde_beschreibungen_Q183.csv` / `.md` | Bericht je Item; Zusammenfassung mit Stichproben |
+| `<datum>_Dde_<Land>_neu_partNN.txt` | Items ohne deutsche Beschreibung |
+| `<datum>_Dde_<Land>_schaerfen_partNN.txt` | vorhandene Beschreibung ist nur die Art, höchstens mit dem Staat („Museum in Österreich“, „Bibliothek“) – **überschreibt** sie; die Art bleibt (ein großes Adjektiv wird klein: „öffentliche Bibliothek“), der Ort kommt dazu |
+| `<datum>_Dde_<Land>_bundesland_partNN.txt` | vorhandene Beschreibung ist die Art mit einem Flächenland („Archiv in Bayern“, „Bibliothek in der Steiermark“; DE und AT) – **überschreibt** sie; die Gemeinde ersetzt das Land, wenn dessen Nummer zum Gemeindeschlüssel passt |
+| `<datum>_Dde_<Land>_genauer_partNN.txt` | vorhandene Beschreibung nennt mit Ort nur die Gattung oder eine Oberart („Museum in Graz, Österreich“) und es gibt einen Spezialfall – **überschreibt** sie; nur das Artwort wird ersetzt |
+| `<datum>_Dde_<Land>_pruefen_partNN.txt` | Zweifelsfälle, auskommentiert (`## ` Beschreibung, `#Q…` Befehl) |
+| `<datum>_Dde_beschreibungen_<Land>.csv` / `.md` | Bericht je Item; Zusammenfassung mit Stichproben |
 
-Alle anderen vorhandenen Beschreibungen bleiben, auch „Bibliothek in Hamburg“ (Stadtstaat = Ort).
+Alle anderen vorhandenen Beschreibungen bleiben. „Bibliothek in Hamburg“ oder „Museum in Zürich (Schweiz)“ gelten schon als verortet; dort wird höchstens unter `genauer` das Artwort verengt.
 
+- **Spezialfall vor Oberbegriff:** Nennt die vorhandene Beschreibung nur „Museum“, „Archiv“ oder
+  „Bibliothek“, ersetzt ihn beim Schärfen, beim Land und unter `genauer` die genauere Art aus P31,
+  sonst aus dem Namen. Aus dem Namen (`glamsync/typenames.py`) gelten nur feste Wortlisten:
+  deutsche Komposita („Landesarchiv“, „Heimatmuseum“, „Universitäts- und Landesbibliothek“) und
+  Wendungen auf Französisch, Italienisch, Niederländisch („archivio parrocchiale“ → Pfarrarchiv,
+  „Comune di …“ → Kommunalarchiv, „Stadsarchief“ → Stadtarchiv). Eigennamen („Goethemuseum“)
+  sind keine Art; nennt ein Museumsname zwei Arten, bleibt „Museum“. Spalte `art_aus` im Bericht
+  (P31 | Name). Auch „Staatsarchiv“ → „Landesarchiv“ und „öffentliche Bibliothek“ →
+  „Gemeindebücherei“, wenn der Name das sagt.
 - **Art:** aus P31 über eine feste Wortliste (`TYPE_WORDS` in `glamsync/descriptions.py`); seltene
   Unterklassen mit sprechendem deutschen Namen („Brauereimuseum“) gelten direkt. „Stadtarchiv“,
   „Gemeindebücherei“ usw. werden verwendet, wenn der Name sie nennt. Kommen Arten verschiedener
-  Gattungen in Frage, entscheidet der Name.
-- **Ort:** die Gemeinde (Item mit aktuellem Gemeindeschlüssel P439) über die P131-Kette, ersatzweise
+  Gattungen in Frage, entscheidet der Name. Klassen aus nationalen Verzeichnissen, die nur Träger,
+  Funktion oder Bauform angeben (`VAGUE`, z. B. „archivio di deposito“, „museo di un ente
+  pubblico“), zählen wie die bloße Gattung. Bei mehreren Museumsarten helfen französische,
+  italienische und niederländische Wörter im Namen („museo archeologico“).
+- **Ort:** die Gemeinde (Item mit aktuellem Gemeindeschlüssel: DE P439; AT P964 und P31 Gemeinde; CH P771
+  und P31 politische Gemeinde; FR P374 und P31 Gemeinde, auch Paris; IT P635; BE P1567; NL P382, jeweils mit P31
+  Gemeinde) über die P131-Kette, ersatzweise
   P159 oder P276. Stadt- und Ortsteile werden so auf die Gemeinde angehoben (Friedrichshain-Kreuzberg
   → Berlin, Friedensau → Möckern); aufgelöste Gemeinden folgen P1366. Nur Landkreis oder Land →
-  kein Vorschlag.
-- **Gegenprobe ISIL:** Für Items mit deutscher ISIL wird die Gemeinde mit dem Standort im
-  ISIL-Verzeichnis verglichen (AGS, sonst eindeutiger Ortsname; nur ISIL, die kein anderes Item
-  trägt; bei mehreren genügt eine passende). Eingemeindete Orte im Verzeichnis gelten als passend.
-  Eine Abweichung geht in die Prüfdatei – falsch sein
-  kann P131 ebenso wie das Verzeichnis. Spalte `isil_abgleich` im Bericht. Items ohne ISIL bleiben
-  ungeprüft.
-- **Prüfdatei:** mehrere Gemeinden; ISIL-Verzeichnis nennt einen anderen Ort; Name nennt einen
-  anderen Ort („Marktbücherei Tittling“ → P131 Witzmannsberg); Arten verschiedener Gattungen; Bundesland passt nicht zur Gemeinde; Item zugleich Bauwerk (nur neu); aufgelöste
+  kein Vorschlag. In Frankreich, Italien, Belgien und den Niederlanden gilt der Ortsname der Landessprache,
+  außer der deutsche ist ein eigener Name („Straßburg“, „Mailand“, „Löwen“, „Brüssel“).
+- **Gegenprobe ISIL:** Für Items mit ISIL wird die Gemeinde mit dem Standort im ISIL-Verzeichnis
+  verglichen (DE: AGS, sonst eindeutiger Ortsname im Bundesland; AT und CH: nur eindeutiger
+  Gemeindename im Land – CH nach der Liste der Nationalbibliothek). Es zählen nur ISIL, die kein
+  anderes Item trägt; bei mehreren genügt eine passende. Eingemeindete Orte im Verzeichnis gelten
+  als passend. Eine Abweichung geht in die Prüfdatei – falsch sein kann P131 ebenso wie das
+  Verzeichnis. Spalte `register_abgleich` im Bericht. Items ohne ISIL bleiben ungeprüft; in Österreich
+  haben das die wenigsten.
+- **Gegenprobe Muséofile (Frankreich):** Die ISIL-Datenbank führt keine französischen Einträge. Statt
+  dessen wird für Items mit Muséofile-Nummer (P539) die Gemeinde mit Ort und Postleitzahl im
+  Register „Musées de France“ des Kulturministeriums verglichen
+  ([data.gouv.fr](https://www.data.gouv.fr/datasets/musees-de-france-base-museofile), Licence
+  Ouverte 2.0). Gleiche Regeln wie beim ISIL-Abgleich. Das Register führt nur anerkannte Museen:
+  Bibliotheken und Archive bleiben ungeprüft.
+- **Spanien, Polen, Dänemark:** Gemeinde ES P772 (Gemeindeklassen aller Regionen, nicht die
+  Ortsteile); DK P1168. In Polen ist der Ort die Stadt oder das Dorf (P4046/P1653), nicht die Gmina;
+  Stadtbezirke werden auf die Stadt angehoben. Dänische Kommunen stehen ohne „Kommune“ („Museum in
+  Aarhus, Dänemark“), Inseln, Landschaften und Kunstnamen mit („Museum in der Kommune Lolland,
+  Dänemark“). Kein Register angebunden.
+- **Übrige EU-Staaten und Ukraine:** ohne Gemeindeschlüssel; Gemeinde ist ein Ort mit einer der
+  Klassen aus `MUNICIPALITY_CLASSES` und P17 = Staat. Verwaltungszusätze fallen weg („Gemeinde
+  Stockholm“ → „in Stockholm“), Gebiete und Inseln behalten die passende Form („in der Gemeinde
+  Botkyrka“, „auf Gotland“, „im County Cork“). Gibt es keinen deutschen Ortsnamen, wird der englische
+  übernommen und der Fall geprüft (Irland und Malta ohne Prüfung). Kein Register angebunden; die
+  Wortlisten für die Art aus dem Namen (`typenames.py`) decken diese Sprachen kaum ab.
+- **Italien, Belgien, Niederlande:** kein Register angebunden. Bleibt die Namensprüfung (nächster
+  Punkt), z. B. „Biblioteca comunale di Monza“ oder „Stadsarchief Gent“ mit anderem P131.
+- **Prüfdatei:** mehrere Gemeinden; ISIL-Verzeichnis bzw. Muséofile nennt einen anderen Ort; Name nennt einen
+  anderen Ort („Marktbücherei Tittling“ → P131 Witzmannsberg, „Archives municipales de Lyon“); Arten verschiedener Gattungen; Bundesland passt nicht zur Gemeinde; Item zugleich Bauwerk (nur neu); aufgelöste
   Einrichtung (P576/P3999) mit Beschreibung ohne „ehemalig“; Label + Beschreibung nicht eindeutig.
-- **Ohne Vorschlag:** digitale Angebote, Verbünde und Portale; keine Art; keine Gemeinde.
+- **Ohne Vorschlag:** digitale Angebote, Verbünde und Portale; keine Art; keine Gemeinde; Ort laut
+  P17 außerhalb des Staats (polnisches Archiv in Rom).
 
 `Dde` in QuickStatements überschreibt immer. Deshalb auch die `neu`-Datei zeitnah einspielen oder
 neu erzeugen.
@@ -1177,12 +1302,461 @@ gemeinsame Wikis, Beziehung) und `.md`, dazu `<datum>_MERGE_<Land>_pruefen_partN
 QuickStatements führt ins Item mit der niedrigeren Nummer zusammen. Jedes Paar einzeln prüfen und nur
 geprüfte Zeilen freigeben; verwandte Items verknüpfen statt zusammenführen und P1889 setzen.
 
+## Museen, Bibliotheken und Archive in der Türkei: Lmul, Dde, P137, P6375
+
+```bash
+python -m glamsync tuerkei                                  # alles: lmul, dde, p137, p6375
+python -m glamsync tuerkei --teile lmul,dde                 # nur Bezeichnungen
+python -m glamsync tuerkei --gattungen bibliotheken,archive # nur diese Gattungen
+```
+
+Pool sind Items mit P31/P279* Museum (Q33506), Bibliothek (Q7075) oder Archiv (Q166118) und P17
+Türkei (Q43). Lmul und Dde gelten für alle drei Gattungen, P137 und P6375 nur für Museen. Ein Item,
+das zu mehreren Gattungen gehört, zählt zur ersten in der Reihenfolge Museum, Bibliothek, Archiv.
+Das Kommando liest live und schreibt nur Dateien nach `out/<datum>/`, je Gattung mit `Q43-museen`,
+`Q43-bibliotheken` oder `Q43-archive` im Namen. Die Regeln stehen in `glamsync/turkey.py`; die
+Quellen sind unter „Türkei: Register und Listen“ beschrieben.
+
+- **Lmul:** Für Items ohne mul-Label wird das türkische Label vorgeschlagen, wenn es genau einen
+  lateinischen Namen in der Landessprache gibt. Anders als bei `labels --source wikidata` gilt das auch
+  für Items mit en-Label.
+  - Kein Lmul, wenn das Item schon ein deutsches und ein französisches Label hat (wie bei `labels`).
+  - In die Prüfdatei kommen Namen mit Klammer, mehrteilige Namen ganz in Großbuchstaben und
+    fehlerhafte Labels.
+  - Klammern werden nicht aufgelöst: Türkisch steht der Ort vorn („Bergama Müzesi (İzmir)“).
+- **Dde:** Die Beschreibung lautet „<Art> in <Ort>, <Provinz>, Türkei“. Die Provinz entfällt, wenn sie
+  wie der Ort heißt („Museum in Kars, Türkei“, „Museum in Çankaya, Ankara, Türkei“).
+  - **Art** wie bei `descriptions` (`type_word`).
+  - **Ort** ist der erste P131-Wert, der Stadt, Kreis oder Gemeinde ist. Mahalle, Viertel und Dörfer
+    werden angehoben.
+  - **Gemeindeschlüssel** gibt es nicht: Die Kreise tragen keine TÜİK-Kennung, und die Klassen der
+    P131-Ziele sind uneinheitlich. Die Klassen stehen daher in `SETTLEMENT` und `BELOW`.
+  - **Dateien:** `neu`, `schaerfen` („Museum in der Türkei“ → mit Ort) und `provinz` (nur eine Provinz
+    bekannt: „… in der Provinz X, Türkei“).
+  - **Prüfdatei:** mehrere Orte oder Provinzen, ein Ort ohne Provinz (Kreisnamen kommen mehrfach vor),
+    Bauwerk, Arten verschiedener Gattungen, Label + Beschreibung nicht eindeutig (das vorgeschlagene
+    mul-Label zählt mit).
+- **P137 (Betreiber):** Quelle ist die [Liste der Privatmuseen](https://kvmgm.ktb.gov.tr/TR-135633/ozel-muzeler.html),
+  Spalte „Bağlı Olduğu Kurum/Kişi“.
+  - **Museum:** Der Name muss einem Label (tr/mul/de) oder tr-Alias genau eines Items gleichen und darf
+    nur einmal in der Liste stehen. Die Provinz der Liste muss der Provinz des Items entsprechen.
+  - **Träger:** Es muss genau ein Item mit diesem tr-Label geben, mit P17 Türkei und einer Klasse
+    Hochschule, Behörde, staatliche Organisation, Stiftung, Bank, Partei, Unternehmen oder Verein.
+  - **Warum die Klassen nötig sind:** Ein bloßer Namenstreffer reicht nicht; „Nilüfer Belediyesi“ ist
+    in Wikidata eine Volleyballmannschaft.
+  - **Prüfdatei:** Träger nur als Alias gefunden, oder ein anderer P137 ist schon eingetragen.
+  - **Offen bleiben:** Gemeinden („… Belediyesi“) und Personen.
+  - **Kein P127:** Die Liste nennt keinen Eigentümer.
+- **P6375 (Adresse):** Quelle sind die Detailseiten von muze.gov.tr, und zwar nur die 61 Seiten der
+  Sitemap.
+  - **Warum nur die Sitemap:** Die vollständige Liste lädt die Seite per POST mit CSRF-Token; die
+    wird nicht abgefragt.
+  - **Zuordnung:** P856 zeigt auf genau diese Seite, oder Name gleich und ≤ 1 km Abstand.
+  - **Nur vollständige Adressen:** Straße, Hausnummer sowie PLZ oder „Kreis/Provinz“. Die PLZ muss mit
+    dem Kfz-Kennzeichen (P395) der Provinz beginnen.
+  - **Prüfdatei:** alles andere. Viele Seiten nennen nur Mahalle oder Ort, einige haben Tippfehler.
+  - **Wert:** der Text wie veröffentlicht, Sprache tr.
+- **Belege:** P137 und P6375 erhalten S854 (Liste bzw. Detailseite) und S813. Labels und
+  Beschreibungen tragen keine Referenzen.
+
+### Ergebnis (Lauf 05.12.2026)
+
+| | neu | schärfen | Provinz | prüfen | sonst |
+|---|---:|---:|---:|---:|---|
+| Lmul Museen (1.018) | 934 | – | – | 5 | 6 nur Hinweis (kein tr-Label), 49 übersprungen (de + fr vorhanden) |
+| Lmul Bibliotheken (221) | 108 | – | – | – | 6 nur Hinweis, 3 übersprungen (de + fr) |
+| Lmul Archive (8) | 5 | – | – | – | 2 übersprungen (de + fr) |
+| Dde Museen | 552 | 201 | 37 | 144 | 25 ohne Ort, 6 ohne bekannte Art, 53 unverändert |
+| Dde Bibliotheken | 110 | 9 | 5 | 42 | 43 ohne Ort, 6 online, 1 ohne bekannte Art, 5 unverändert |
+| Dde Archive | 6 | – | – | 1 | 1 ohne Ort |
+| P137 (Museen) | 21 | – | – | 4 | Liste 457: 277 ohne Item gleichen Namens, 138 Träger ohne eindeutiges Item, 12 Provinz anders, 5 mehrdeutig |
+| P6375 (Museen) | 5 | – | – | 9 | 61 Seiten: 46 ohne eindeutiges Item, 1 schon vorhanden |
+
+9 Bibliotheken und 4 Archive sind zugleich Museen und zählen bei den Museen. Die Prüfgründe bei Dde
+sind vor allem „Item ist zugleich Bauwerk“ (Museen 83, Bibliotheken 36, Archive 1), „mehrere Orte“
+(48) und „keine Provinz über P131“ (17). Bibliotheken ohne Ort haben meist gar kein P131.
+Nichts davon ist eingespielt.
+
+## Naturwissenschaftler: Sichtbarkeitslücken in Wikidata (`scientists`)
+
+```bash
+python -m glamsync scientists props                        # Properties, QIDs, Sperrliste, Staatenliste prüfen/erzeugen
+python -m glamsync scientists baseline --kohorte material  # Ausgangslage der Kohorte per SPARQL
+python -m glamsync scientists longlist --kohorte material  # Longlist, Shortlist, Dossiers (danach Auswahl)
+python -m glamsync scientists aussagen --kohorte material  # Faktendatei → QuickStatements zur Prüfung
+python -m glamsync scientists quellen --kohorte material   # freigegebene Fachquellen lesen → QS (--limit N = Probe)
+python -m glamsync scientists institutionen --kohorte material  # Schritt 5: Institutionen (GND-Zuordnung, Zeitraum)
+GLAMSYNC_WIKIDATA_CACHE_HOURS=0 python -m glamsync scientists verify --datum 2026-12-07,2026-12-08  # nach dem Einspielen
+```
+
+Gesucht werden europäische Naturwissenschaftlerinnen und Naturwissenschaftler, deren Wirken gut belegt,
+in Wikidata aber kaum sichtbar ist. Bewertet wird die **Datenlücke im Verhältnis zur Beleglage**, nie die
+Person. Das Kommando erzeugt nur lokale Dateien (`out/`, `data/`) und QuickStatements zur Prüfung.
+Dossiers, Listen und Rohdaten zu Personen bleiben lokal; in diesem README stehen nur Zählungen.
+
+**Suchprofil** `config/naturwissenschaft.yaml` (von Hand gepflegt): Fächer (Mathematik, Medizin,
+Ingenieurwissenschaften nur per Schalter), Kohorten, Europa-Abgrenzung, Gewichte für `belegstaerke` und
+`sichtbarkeitsluecke`, Shortlist-Regel. Vom Tool erzeugt, mit Stand und Abfrage:
+`config/europa_staaten.yaml` und `config/sperrliste_p8274.yaml`. `NOTIZEN.md` enthält die aufgelösten
+Properties, Constraints und QIDs (Abschnitt zwischen den Markierungen wird bei jedem `props` neu geschrieben).
+
+**Europa** heißt Wirken: mindestens ein Wirkungszeitraum (P108, P1416, P937, P69 mit Ort) in einem Staat
+der Liste; P27 gilt nur als zweites Merkmal. Die Liste umfasst die heutigen Staaten wie bei `cities`
+(dazu Armenien und Aserbaidschan) und historische Staaten: P31/P279* Q3024240 „historical country“,
+aufgelöst ab 1800, mit Kontinent Europa (P30 Q46) oder Hauptstadt in einem Staat der Liste. Grenzfälle
+(Spalte `grenzfall`): Türkei/Osmanisches Reich `TR`, Kaukasus `kaukasus`, Russland und Kasachstan
+`asiatisch_pruefen` (Wirkungsorte östlich des Urals). Wirken außerhalb (Israel, USA, Kolonien) wird
+modelliert, zählt aber nicht als Europa.
+
+**Pilotkohorte `material`:** Materialforschung, Metallkunde, Kristallographie und Mineralogie, geboren
+1800–1945, verstorben. Ohne Sterbedatum gilt als lebend, wer vor weniger als 110 Jahren geboren ist
+(Wikidata:Living people); solche Personen gehören in die Kohorte `lebend`.
+
+### Schritt 0: Property-Prüfung (07.12.2026)
+
+`scientists props` liest alle benutzten Properties über `wbgetentities`: Datentyp, Label, Constraints
+(P2302). **Weicht der Datentyp ab, bricht das Kommando ab**; weicht nur das Label ab, wird gemeldet.
+Für die geplanten Qualifikatoren (`props.QUALIFIER_PLAN`, z. B. P580/P582 an P108, P69, P463, P27, P101,
+P2868 an P227, P518 an P571) wird der Constraint „allowed qualifiers“ geprüft.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Properties | 78 gelesen, alle mit erwartetem Datentyp; alle geplanten Qualifikatoren erlaubt |
+| Labelabweichungen | 5, zur Entscheidung: P1026 „academic thesis“ (nicht „doctoral thesis“), P576 „dissolved, abolished or demolished“, P112 „founder“, P749 „parent organization or unit“, P355 „child organization or unit“ |
+| QIDs (Code und Profil) | 58 aufgelöst, keine Abweichung (Label/Beschreibung in `NOTIZEN.md`) |
+| Fundstellen | Q234110 Europeana, Q621630 DDB, Q36578 Integrated Authority File, Q28657655 directory of German Library Codes – bestätigt |
+| P101 an Organisationen | erlaubt (Subjekttyp u. a. Q106559804 „person or organization“) |
+
+**Berufe ohne Unterklassen.** Unter „materials scientist“ (Q21329070) und „metallurgist“ (Q18576582)
+hängen per P279 Handwerks- und Betriebsberufe: Schweißer (Q836328), Kesselschmied (Q2926103),
+Zinngießer (Q11980058), Hochofenarbeiter (Q18576630), Hüttenherr (Q3303297). Die Kohorte nutzt deshalb
+eine ausdrückliche Liste: P106 metallurgist, metallographer, mineralogist, crystallographer, materials
+scientist, materials physicist, materials chemist (metallurgical engineer nur per Schalter) und P101
+Metallurgie (mit physical, powder, non-ferrous, electro-), Metallografie, Mineralogie, Kristallographie,
+X-ray crystallography, crystal chemistry, Materialwissenschaft.
+
+**Sperrliste** (`SELECT ?prop ?cls WHERE { ?prop wdt:P8274 ?cls . ?prop a wikibase:Property . }`):
+51 Properties, 46 mit Q44601380 „property that may violate privacy“ (u. a. P19, P21, P39, P69, P106,
+P108, P569, P1477), 24 mit Q44597997 „property likely to be challenged“ (u. a. P570, P140, P172). Für
+Lebende gelten diese Properties nur mit Beleg aus offener Quelle. Nie erzeugt werden P172, P140, P91,
+P102. Ohne den Filter `a wikibase:Property` erschien das Item Q134974859 (ein Wanderweg) mit P8274 –
+ein Datenfehler in Wikidata.
+
+**Staatenliste:** 53 heutige und 572 historische Staaten; 371 davon bestanden noch 1850 oder später
+(Grenzfälle: 50 asiatisch, 21 Kaukasus, 6 Türkei).
+
+### Schritt 0: Ausgangslage (07.12.2026)
+
+`scientists baseline` sucht die Personen je Beruf bzw. Fach einzeln und liest die Merkmale in Paketen
+zu 250 (kein Label-Service, kein `GROUP BY`; Abfragen in `glamsync/scientists/baseline.py`):
+
+```sparql
+SELECT DISTINCT ?p WHERE { ?p wdt:P106 wd:Q13416354 ; wdt:P31 wd:Q5 . }      # je Beruf; P101 je Fach
+SELECT ?p ?sl ?hP101 … WHERE { VALUES ?p { … }                               # je Paket
+  OPTIONAL { ?p wikibase:sitelinks ?sl }
+  BIND(EXISTS { ?p wdt:P101 [] } AS ?hP101) … }
+```
+
+Ergebnis: `out/<datum>/<datum>_naturwissenschaft_ausgangslage_material.{md,csv}`, Rohdaten
+`data/scientists/ausgangslage_material_<datum>.json`. Diese Zahlen sind Testfälle für spätere Läufe.
+
+| Menge | Personen |
+|---|---:|
+| Beruf oder Fach (P31 Q5) | 8.836 (6.338 nur Beruf, 1.380 nur Fach, 1.118 beides) |
+| geboren 1800–1945 | 4.393 (2.540 außerhalb, 1.903 ohne Geburtsjahr) |
+| davon verstorben | 3.713 + 104 ohne Sterbedatum, vor 1916 geboren (576 lebend) |
+| davon Europa: Wirken / nur P27 | 2.122 / 630 (539 nicht Europa, 526 ohne Angabe) |
+| **Kohorte `material`** | **2.752** |
+
+| Angabe (Kohorte, 2.752) | Anteil | | Angabe | Anteil |
+|---|---:|---|---|---:|
+| P106 | 99,3 % | | P227 GND | 56,0 % |
+| P101 | 37,9 % | | P214 VIAF | 74,3 % |
+| P108 | 50,0 % | | P7902 Deutsche Biographie | 34,3 % |
+| P69 | 51,5 % | | **P7704 Europeana** | **0,3 % (7)** |
+| P569 / P570 | 100 % / 98,6 % | | P463 / P166 | 34,0 % / 45,7 % |
+| P27 | 86,9 % | | P184 / P1066 / P800 | 6,0 % / 2,3 % / 1,6 % |
+| Label de / en / mul | 69,4 / 87,5 / 37,4 % | | Beschreibung de / en | 52,6 / 75,4 % |
+| Sitelinks > 0 | 83,2 % (Median 1) | | mehrere Geburtsjahre (bester Rang) | 11 |
+
+- **Land (P27, Mehrfachnennung):** Sowjetunion 647, Russisches Kaiserreich 334, Deutschland 327,
+  Russland 173, Frankreich 141, Vereinigtes Königreich 131 (+ 100 vor 1927), Polen 85,
+  Tschechoslowakei 82, Schweden 82. 816 Personen sind Grenzfall `asiatisch_pruefen`.
+- **Geburtsdekade:** gleichmäßig 74–155 je Dekade bis 1870, danach Anstieg auf 351 (1900er) und 411
+  (1920er). Ohne Sitelinks sind 462 (17 %), am meisten 1920er (97) und 1930er (74).
+- **P21** (nur vorhandene Aussagen): Q6581097 „männlich“ 2.634, Q6581072 „weiblich“ 116, ohne 2. Frauen sind also mit
+  4,2 % vertreten; das ist ein Befund über die Daten, nicht über die Geschichte des Fachs.
+- **Folgerungen für die Gewichte:** Kernlücken mit hoher Trennschärfe sind P108 und P69 (je rund 50 %),
+  P101 (38 %) und Wirkensaussagen (P800 1,6 %, P184 6 %). P569/P570/P106 fehlen fast nie und taugen nicht
+  zur Unterscheidung. Lehrer-Schüler-Linien und Hauptwerke sind die größte inhaltliche Lücke.
+
+### Schritt 1–2: Longlist und Shortlist (07.12.2026)
+
+`scientists longlist` verbindet die Kohorte aus der Ausgangslage mit dem GND-Auszug
+(`explore.explore_gnd_personen`) und bewertet jede Person nach **Belegstärke** (wie gut belegt) und
+**Sichtbarkeitslücke** (was in Wikidata fehlt). Gelesen werden nur schon freigegebene Quellen:
+Wikidata-Items mit Referenzen (`wbgetentities`), P138/P61 rückwärts, query-scholarly (gibt es Artikel mit
+P50 = Person?), der GND-Personen-Dump (CC0) und die Europeana-Agents mit Objektzahl über `edm_agent`.
+Fachquellen außerhalb von Wikidata (Kalliope, Deutsche Biographie, Akademielisten) sind **nicht**
+abgerufen; sie brauchen vorher Lizenzprüfung und Freigabe.
+
+**Belegquellen** stehen ausdrücklich im Profil (`belege`, Labels live geprüft). Gezählt wird ein eigener
+Eintrag der Quelle: Kennung (z. B. ÖBL, ODNB, Leopoldina, Catalogus Professorum) oder P1343 „beschrieben
+in“ (NDB/ADB, Wurzbach, Poggendorff, nationale Biographien; allgemeine Enzyklopädien per Schalter). P463,
+P166 und Benennungen (P138: Mineralart, Taxon, Preis, Asteroid, Krater, Gesetz – keine Straßen oder
+Schulen) zählen nur mit echter Referenz. Nur als Hinweis gelten **P7902 Deutsche Biographie und P9964
+Kalliope**: Beide zeigen für jede GND-Person eine Seite, ohne dass es einen Artikel oder Bestand gibt
+(Lehre 1). Kennung und P463 derselben Akademie zählen einmal (über P1629 der Kennung).
+
+**Lücke** = Grundgewicht je fehlender Angabe × Anteil der Kohorte, der sie hat; dazu der Anteil der
+Aussagen ohne Referenz; Skala 0–100. **`luecke_belegbar`** zählt nur Lücken, für die eine Quelle vorliegt:
+maschinell aus dem GND-Satz (Lebensdaten, Orte, Pilotberuf, VIAF, Name) oder **zu lesen** aus einem
+gezählten Fachlexikon- bzw. Professorenkatalog-Eintrag (`belegbar_aus` im Profil: P101, P108, P69,
+P19, P20, Wirken). Der erste Lauf ohne die zweite Hälfte sortierte nach fehlenden Beschreibungen und
+Labels (Beschreibung de war in 1.307 Fällen die einzige belegbare Lücke); deshalb die Erweiterung.
+
+Ausgaben (lokal): `out/<datum>/<datum>_naturwissenschaft_material.xlsx` mit den Blättern Longlist,
+Shortlist, Aussagen, Widersprüche, Fehlende Items, Institutionen, Material-Bezüge, Bilanz (Aussagen und
+Institutionen bleiben bis Schritt 3/5 leer), dieselben Blätter als CSV, Zusammenfassung `.md`, je Person
+der Shortlist ein Dossier in `out/<datum>/dossiers/` (eine Seite, jede Angabe mit Fundstelle, Hinweise
+getrennt) und die Prüfabfrage `…_material_pruefung.rq`. QuickStatements entstehen erst nach der Auswahl.
+
+| Kohorte `material` (07.12.2026) | Personen |
+|---|---:|
+| Kohorte aus Wikidata (Ausgangslage) | 2.752 |
+| GND-Personen mit Pilotberuf (Mineraloge/-in, Werkstoffwissenschaftler/-in) | 5.285 |
+| davon mit Wikidata-Verknüpfung in der GND / nur über P227 in Wikidata gefunden | 2.961 / 28 |
+| GND-verknüpfte Items außerhalb der Kohorte / davon nach Zeitraum und Europa aufgenommen | 2.116 / 61 |
+| **Longlist** | **2.813** |
+| Belegstärke ≥ 5 und ≥ 2 Quellenklassen | 949 |
+| **Shortlist** (luecke_belegbar) | **30** |
+| Fehlende Items: GND-Person mit Pilotberuf, ohne Item, 1800–1945, verstorben, Europa | 94 |
+| Widersprüche Lebensdaten Wikidata ↔ GND (davon unsicheres GND-Datum) | 74 (2) |
+| Personen mit Europeana-Agent / mit Objekten | 10 / 5 |
+
+| Belegklasse | Personen mit Beleg | | Belegklasse | Personen mit Beleg |
+|---|---:|---|---|---:|
+| fachlexikon (inkl. allgemein) | 1.106 | | nachlass (P485, Archivkennungen) | 247 |
+| akademie | 518 | | gnd_inhalt | 1.512 |
+| benennung | 292 | | scholarly_autor | 262 |
+| preis | 354 | | professorenkatalog | 293 |
+
+- **Ohne Referenz** (nur Hinweis): 967 Mitgliedschaften in Akademien der Liste, 3.846 Preise, 217 Benennungen.
+  Für die Belegstärke zählen sie nicht; sie sind die nächsten Kandidaten für Referenzen.
+- **Belegstärke** 0 bei 1.797 Personen (65 %): Für sie liegt in Wikidata kein gezählter Eintrag vor.
+  Median der Lücke 26,4, der belegbaren Lücke 3,6.
+- **Shortlist** (keine Quoten): Vereinigtes Königreich und Russland/Sowjetunion stellen die meisten
+  Personen, weil ODNB/DNB und Brockhaus-Efron als P1343 gut erschlossen sind. Das ist eine Eigenschaft der
+  Wikidata-Erschließung, nicht der Fachgeschichte. 4 Personen sind Grenzfall `asiatisch_pruefen`,
+  16 haben Europa nur über P27, 6 keine Sitelinks, 2 kamen über die GND hinzu; P21 weiblich: 1.
+- **Julianischer Kalender:** Tagesdaten aus dem Russischen Reich vor 1918 (u. a.) sind `zu_pruefen`
+  (`kalender` im Profil); als Widerspruch erscheinen sie nur, wenn das Jahr abweicht.
+
+### Schritt 3–4: Trockenlauf mit 6 Personen (07.12.2026)
+
+Aus der Shortlist ausgewählt: 6 Personen (Ränge 3, 6, 10, 11, 20, 28). Die verlinkten Fachquelleneinträge
+wurden **einzeln** gelesen (`glamsync/scientists/pages.py`, Cache `cache/<host>/pages/`). Die Fakten stehen
+mit wörtlicher Fundstelle in einer lokalen Faktendatei `data/scientists/aussagen_<kohorte>_<datum>.yaml`
+(nicht versioniert). `scientists aussagen` ordnet sie gegen den aktuellen Stand der Items ein:
+
+| Art | Bedeutung | Anzahl |
+|---|---|---:|
+| `neu` | Wert fehlt → neue Aussage mit Referenz (S248 + Kennung bzw. S854, S813) | 34 |
+| `korrektur` | Wert vorhanden → V1 ergänzt Referenz/Qualifikator an derselben Aussage (Lehre 3) | 13 |
+| `pruefen` | Widerspruch, Ort/Item unklar, Qualifikator nicht geprüft, Beleg nicht unabhängig → auskommentiert mit `## `-Zeile | 14 |
+
+| Property | neu | korrektur | pruefen | | Property | neu | korrektur | pruefen |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| P101 Fachgebiet | 8 | – | 1 | | P569/P570 | – | 3 | 1 |
+| P108 Arbeitgeber | 8 | – | 2 | | P19/P20 | 1 | 2 | 5 |
+| P69 Ausbildung | 5 | – | – | | P166 | 1 | 2 | – |
+| P463 Mitglied | 3 | 2 | – | | P106 | 1 | 4 | 3 |
+| Dde/Den/Lde | 7 | – | – | | P227, P1066 | – | – | 2 |
+
+Befunde:
+
+- **Widersprüche zwischen Quellen** sind häufiger als erwartet: 2 Sterbeorte (Lexikon gegen Lexikon bzw.
+  Datenbank; ein dritter ist in der Quelle nur „bei Sheffield“), 1 Sterbedatum (NDB 18.2. gegen GND/Wikidata 17.2.; die bevorzugte Aussage in Wikidata ist
+  nur durch Wikipedia-Import belegt), 1 Geburtsort (historischer Kreis passt nicht zum verknüpften Ort),
+  1 mögliche GND-Dublette (Lexikon verweist auf eine andere GND-Nummer als Wikidata). Nichts davon wird
+  automatisch entschieden. Sie bleiben offen (Entscheidung 07.12.).
+- **GEPRIS-Kurztext ist kein Beleg:** Laut Datenhandbuch (4.3.16) baut der Kurztext auf der Wikidata-Beschreibung auf;
+  Lebensdaten und Orte stammen überwiegend aus GND und Wikidata (4.3.9–4.3.13). Darauf gestützte Aussagen
+  (3× P106, 1× P101) stehen deshalb nur zur Prüfung (Korrektur 07.12.).
+- **Qualifikator P1027** „verliehen von“ an P166 ist laut Constraint erlaubt und seit 07.12. im Plan
+  (`QUALIFIER_PLAN`).
+- **SBL herausgenommen (08.12.):** Die robots.txt des SBL sperrt Claude-Crawler. Die 11 Aussagen aus dem
+  SBL (4 neu, 5 korrektur, 2 pruefen) sind aus der Faktendatei entfernt, die zwischengespeicherte Seite ist
+  gelöscht. Die Dateien vom 08.12. ersetzen die vom 07.12.
+- **Fehlende Institutionen:** 2 Arbeitgeber aus den Quellen haben kein Item (eine Firma, eine
+  Forschungsanstalt) – Stoff für Schritt 5.
+- **Nicht lesbar** waren 3 von 11 Seiten: TNA Discovery (leere Antwort), Beliana (403), LAGIS (Inhalt per
+  JavaScript). Sie werden nicht umgangen. ODNB ist ein Bezahlangebot und wurde nicht gelesen.
+- **Lizenzen der gelesenen Quellen:** ÖBL Text CC BY-NC-SA 3.0 AT; Biografický slovník českých zemí
+  CC BY-NC-SA; GEPRIS Historisch © DFG; DNB 1912 gemeinfrei (Wikisource); NDB, Marburger
+  Professorenkatalog ohne Lizenzangabe auf der Seite. Übernommen werden nur Fakten mit Fundstelle.
+  Vor einem Abruf in größerem Umfang: Nutzungsbedingungen je Quelle vorlegen.
+
+Ausgaben: QS-Dateien `out/<datum>/<datum>_<P>_naturwissenschaft_material_<neu|korrektur|pruefen>_partNN.txt`,
+Bericht `…_material_aussagen.csv` (Spalte `datei`, `(#)` = auskommentiert), Blatt „Aussagen“ der xlsx,
+Zusammenfassung `…_material_trockenlauf.md`. Vor dem Einspielen `grep -v '^#'`. Danach Prüfabfrage mit
+`GLAMSYNC_WIKIDATA_CACHE_HOURS=0`.
+
+### Schritt 5a: Freigegebene Fachquellen (07.12.2026)
+
+Freigegeben am 07.12.: ÖBL, Biografický slovník českých zemí (BSČZ), GEPRIS Historisch (nur der Zenodo-Datensatz,
+CC BY 4.0) und der Datenabzug der Deutschen Biographie. Zurückgestellt: SBL (robots.txt sperrt Claude-Crawler),
+Professorenkataloge (Marburg nur mit Zustimmung; TU Berlin, Halle, Leipzig nicht prüfbar) und weitere Quellen.
+`scientists quellen` liest für die shortlist-tauglichen Personen mit lesbaren Lücken (664 von 2.813) nur die
+freigegebenen Quellen. Vor jedem Abruf prüft es die robots.txt und hält den verlangten Abstand ein (ÖBL 1 s,
+BSČZ 5 s; BSČZ über `/wiki/?curid=`, nicht über die gesperrten Pfade `/Personal/` oder `/api.php`).
+
+| Quelle | Personen | gelesen | was maschinell gelesen wird |
+|---|---:|---:|---|
+| ÖBL | 85 | 85 | Kopfzeile „* Ort, Datum; † Ort, Datum“ bzw. „Geb. … gest. …“ → P569/P570, Orte nur als Bestätigung |
+| BSČZ | 60 | 60 | Felder Datum/Místo narození/úmrtí → wie ÖBL |
+| GEPRIS Historisch | 97 | 87 mit Anträgen | Antragsteller/in, Wirkungsort mit von GEPRIS recherchiertem Item → P108 (ohne Zeitqualifikatoren) |
+| Deutsche Biographie (Datenabzug 2024) | – | – | nicht als Beleg: nur Jahre, Orte automatisch auf OSM geokodiert („?“), Berufe als Freitext |
+
+Ergebnis (663 Aussagen zu 190 Personen):
+
+| Property | neu | korrektur | vorhanden | pruefen |
+|---|---:|---:|---:|---:|
+| P569 Geburtsdatum | – | 82 | 47 | 11 |
+| P570 Sterbedatum | – | 82 | 49 | 7 |
+| P19 Geburtsort | – | 79 | 35 | 22 |
+| P20 Sterbeort | – | 79 | 38 | 13 |
+| P108 Arbeitgeber (GEPRIS) | 51 | 45 | – | 23 |
+| **gesamt** | **51** | **367** | **169** | **76** |
+
+Befunde:
+
+- **Belege statt neuer Werte:** Lebensdaten und Orte sind fast immer schon vorhanden. Der Gewinn liegt in 367
+  Referenzen an vorhandenen Aussagen, viele davon bisher nur durch Wikipedia-Import belegt.
+- **Orte** bestätigt das Kommando nur, wenn der Ortsname der Quelle Label oder Alias des vorhandenen Werts ist.
+  Es wählt nie ein neues Item (Lehre 2). Abweichende Namen (z. B. historische Namen, Ortsteile, Tippfehler der
+  Quelle) und ungenaue Angaben („bei …“) stehen zur Prüfung.
+- **Widersprüche bei Lebensdaten:** 16 Zeilen, davon 14 verschiedene Fälle (eine Person hat zwei ÖBL-Kennungen),
+  meist 1–10 Tage Abstand, bei einigen Monate. In 3 Fällen führt Wikidata schon zwei Werte. Nichts wird
+  automatisch entschieden.
+- **GEPRIS:** 22 Wirkungsorte ohne Wikidata-Item (für Schritt 5), 1 Identitätskonflikt (GEPRIS-Kennung am Item,
+  GEPRIS verweist auf ein anderes Item, mögliche Dublette). Lebensdaten, Orte, Kurztext und Geschlecht aus GEPRIS
+  werden nicht verwendet, weil sie aus GND und Wikidata stammen (Datenhandbuch 4.3.9–4.3.16).
+- **Fließtext** (Arbeitgeber, Mitgliedschaften, Auszeichnungen aus den Artikeln) wird nicht ausgewertet,
+  weder maschinell noch durch Lesen (Entscheidung 08.12.).
+
+Ausgaben: `out/<datum>/<datum>_<P>_naturwissenschaft_material_quellen_<art>_partNN.txt`, Bericht
+`…_material_quellen_aussagen.csv`, Zusammenfassung `…_material_quellen.md`, Faktendatei
+`data/scientists/quellen_<kohorte>_<datum>.yaml` (lokal).
+
+### Schritt 5: Institutionen (08.12.2026)
+
+`scientists institutionen` nimmt nur Institutionen mit **belegter Verbindung** zu Personen: Werte von
+P108/P69/P463/P1416 in den Faktendateien (Trockenlauf und Schritt 5a) sowie GEPRIS-Wirkungsorte ohne
+Wikidata-Item. Ein Namensabgleich findet nicht statt (Lehre 2): Eine GEPRIS-Einrichtung wird nur über die
+GND, die GEPRIS recherchiert hat, dem Item zugeordnet, das genau diese GND als P227 trägt. Dazu muss der
+Name des GND-Satzes zur Einrichtung oder zu ihrer Wurzeleinrichtung passen, die GND darf nicht umgelenkt
+sein, und das Item darf weder nach dem ersten Antrag gegründet noch vor dem letzten aufgelöst sein.
+
+**Typfilter Forschung.** Hergeleitet über die Sachbegriff-Hierarchie (siehe „Körperschaftstyp
+Forschungseinrichtungen“ unter „Erkundung der Quellen“). Die Wurzeln sind Hochschule 4072560-1,
+Forschungseinrichtung 4017909-6, Akademie 4138124-5, Wissenschaftliche Gesellschaft 4066581-1 und
+Sternwarte 4183154-8. Die Tabelle `data/scientists/gnd_forschung.sqlite` (13.533 Sätze) enthält diese
+Körperschaften und jede GND der Institutions-Items oder aus GEPRIS. Die GLAM-Tabelle bleibt unverändert.
+
+| Befund | Anzahl |
+|---|---:|
+| Verknüpfungen Person → Institution aus den Faktendateien | 114 |
+| Institutions-Items (davon neu über die GND zugeordnet) | 49 (4) |
+| Items mit GND-Satz in der Forschungstabelle / GLAM-Items (Daten über `gnd-daten`) | 45 / 2 |
+| am Item fehlt: P131 / Dde / Den / P17 / P227 / P571 | 13 / 3 / 3 / 2 / 2 / 2 |
+| am Item vorhanden: GND / ROR / ISIL | 47 / 35 / 3 |
+
+| GEPRIS-Wirkungsort ohne Item | Einrichtungen | Ergebnis |
+|---|---:|---|
+| `identisch` (über die GND) | 5 | P108 an 4 Items für 6 Personen (`…_P108_…_institutionen_neu_…`). Untereinheiten und Standorte werden der Wurzeleinrichtung zugeordnet |
+| `pruefen` (Standort, Anträge in der Zeit des Vorgängersatzes) | 1 | P108 für 4 Personen an das Berliner KWI für Metallforschung, nur zur Prüfung |
+| `fehlt_in_wikidata` (GND ohne Item) | 2 | KWI für Silikatforschung samt Röntgenabteilung → CREATE-Entwurf, P108 für 3 Personen im zweiten Lauf |
+| `kein_treffer` (GEPRIS ohne GND) | 4 | Bericht mit Kandidaten aus GND und Wikidata (nur zur Handprüfung) |
+| `kein_institut` („Einrichtung unbekannt“, Privatperson) | 3 | nichts |
+
+**Zeitraum aus der GND-Kette** (Regeln aus `gnddates.py`; Quelle S248 GND + S227 + S813):
+
+- 37 Items: 31-mal P580 an der vorhandenen P227, davon 10 auch mit P582, und 13-mal P2868 „früherer Name“
+  an abgelösten GND-Sätzen (`…_P227_…_institutionen_zeitraum_…`, direkt);
+- 1 P571 und 1 fehlende Nachfolger-GND nur zur Prüfung, 2 Umzüge nur im Bericht.
+
+**Kaiser-Wilhelm-Institute (Testfall).** Wikidata führt einzelne KWI als eigene Items (P749
+Kaiser-Wilhelm-Gesellschaft Q708038). Die Max-Planck-Nachfolger tragen dagegen teils P571 = Gründungsjahr des KWI
+und nur die GND ihrer jüngsten Namensphase. Die GND führt je Namensphase einen Satz in einer Kette, etwa
+KWI → MPI → heutiger Name; beim KWI für Silikatforschung endet sie beim Fraunhofer-Institut.
+**Entscheidung 08.12.: Modell A.** Jedes KWI ist ein eigenes Item; Nachfolger sind eigene Items, verbunden über
+P1365/P1366 nach der GND-Kette (nur 1:1-Übergänge, beide Items tragen die GND ihres Satzes). Die Regel
+„Umbenennung = dieselbe Organisation“ aus `gnddates` gilt deshalb nicht für den Übergang KWI → MPI.
+Entsprechende Vorschläge an KWI-Items stehen nur im Bericht.
+
+| Ergebnis Modell A | Anzahl | Datei |
+|---|---:|---|
+| P1366 am KWI / P1365 am Nachfolger | 1 / 1 | `…_P1366_…_institutionen_neu_…`, `…_P1365_…_institutionen_neu_…` |
+| CREATE-Entwurf (auskommentiert) | 1 | `…_P227_…_institutionen_neue_items_pruefen_…` |
+| zweiter Lauf nach Anlage (P108) | 3 Personen | – |
+| Handliste (keine Änderung durch das Werkzeug) | 3 | Zusammenfassung `…_institutionen_befund.md` |
+
+Das Stuttgarter KWI für Metallforschung ist laut GND-Freitext eine „Neugründung 1.7.1934“. Das Ende 1933 am Item
+des Berliner Instituts ist damit belegt. Es bekommt keinen Entwurf, weil keine Person einen Antrag aus der
+Stuttgarter Phase hat (Schritt 5 nur mit belegter Verbindung). Die GEPRIS-Anträge „Standort Berlin“ fallen in
+die Zeit des Berliner GND-Satzes. Bei einem KWI ohne Person mit Antrag kommt nur ein Eintrag auf die Handliste.
+
+**ROR (P6782).** Freigegeben am 08.12. (Bedingungen: `out/2026-12-08/2026-12-08_naturwissenschaft_ror_bedingungen.md`).
+Grundlage ist der Dump v2.16 vom 19.11.2026 von Zenodo (CC0, ZIP 40,9 MB, MD5 geprüft), nicht die API von ror.org:
+Deren robots.txt war nicht lesbar. Entpackt wird nur die JSON-Datei nach `data/scientists/quellen/ror/<datum>/`
+(152.297 Sätze, 65.141 mit Wikidata-Kennung). Ein ROR-Satz gilt nur für ein Item, wenn seine Wikidata-Kennung
+genau dieses Item nennt; Namen werden nicht verglichen. Ein aufgelöstes Item mit aktivem ROR-Satz kommt nur in den
+Bericht, damit kein Nachfolger-Datensatz übernommen wird. Fundstelle ist S248 Q110235640 „Research Organisation
+Registry“ (laut P9073 an P6782, nicht das Kennungs-Item Q63565260).
+
+Ergebnis: Die 35 vorhandenen ROR-Kennungen stimmen alle mit dem Dump überein. Für die 14 Items ohne ROR-Kennung
+gibt es keinen Satz, also auch keine Vorschläge. Alle 14 sind historische Einrichtungen, z. B. Technische Hochschulen
+vor der Umbenennung, Kaiser-Wilhelm-Institute oder preußische Landesanstalten. ROR erfasst sie nicht, auch nicht
+unter gleichem Namen. Bericht: `…_institutionen_ror.csv`.
+
+**Typfilter:** freigegeben am 08.12. **Forschungsschwerpunkt (P101):** Keine Aussage (bestätigt 08.12.). Die Fachsparten der GEPRIS-Anträge stehen nur als Hinweis
+im Bericht. Sie beschreiben Anträge einzelner Institute, nicht die Hochschule als Ganzes.
+
+**Bezeichnungen:** Nur 3 Items fehlt Dde und 3 Items Den. Die Erweiterung von `TYPE_WORDS` (Forschungsinstitut,
+Sternwarte, Akademie, Hochschule) ist beschlossen, aber zurückgestellt (Entscheidung 08.12.).
+
+Ausgaben (`out/<datum>/`): `…_naturwissenschaft_material_institutionen_bestand.csv` (Blatt „Institutionen“ der
+xlsx), `…_institutionen_ohne_item.csv`, `…_institutionen_gnd_daten.csv`, `…_institutionen_befund.md`, QS
+`<datum>_<P>_naturwissenschaft_material_institutionen_<art>_partNN.txt`, P108-Bericht
+`…_institutionen_aussagen.csv`, Faktendatei `data/scientists/institutionen_<kohorte>_<datum>.yaml` (lokal).
+
+### Kontrolle nach dem Einspielen (08.12.2026)
+
+`scientists verify` liest alle QS-Dateien der Kohorte aus den angegebenen Ordnern, auch die auskommentierten
+Prüfzeilen, und prüft sie live (Cache 0 h). Für `angekommen` müssen der Wert, alle Qualifikatoren und eine
+Fundstelle mit gleichem S248 und gleicher Kennung vorhanden sein; das Abrufdatum zählt nicht. CREATE-Blöcke werden
+über ihre GND gesucht.
+
+| Dateien (direkte Zeilen) | Zeilen | angekommen | teilweise (Fundstelle/Qualifikator fehlt) | fehlt |
+|---|---:|---:|---:|---:|
+| Schritt 5 (Institutionen, 08.12.) | 52 | 52 | – | – |
+| Trockenlauf (08.12.) | 47 | 47 | – | – |
+| Fachquellen (`…_quellen_…`, 07.12.) | 418 | 1 | 367 | 50 |
+
+Stand: zweiter Lauf am 08.12.; der Trockenlauf ist jetzt vollständig. Die Fachquellen-Dateien sind offen.
+
+Bericht: `…_naturwissenschaft_material_verify.csv` (Spalte `datei`, Zeile, Status, Hinweis) und `.md`.
+
 ## Erkundung der Quellen
 
 ```bash
 python -m explore.explore_ddb          # DDB: wo stehen ISIL und GND?
 python -m explore.explore_europeana    # Europeana: Umfang, sameAs-Abdeckung, ISIL?
 python -m explore.explore_gnd          # GND-Dump Körperschaften: Felder, Typen, Wikidata-Lage
+python -m explore.explore_gnd_personen # GND-Dump Personen: Felder, Datumsformen, Berufe (scientists)
+python -m explore.explore_gnd_forschung --gnd-liste <datei>  # Körperschaftstyp Forschung (scientists, Schritt 5)
+python -m explore.explore_europeana_agents  # Europeana-Agents: Felder, Objektzahl, Schnitt mit der Kohorte
 ```
 
 ### GND-Dump Körperschaften (Stand 21.11.2026)
@@ -1398,6 +1972,118 @@ wie der Dump mit `raw_decode` gelesen werden.
 - **4 Aussagen mit normalem Rang:** Das ist der eigentliche Korrekturbestand.
 - Auf gelöschte IDs zeigt keine P227 mit bestem Rang.
 
+### Körperschaftstyp Forschungseinrichtungen (Stand 08.12.2026)
+
+`explore.explore_gnd_forschung` liest die GND-Sätze der Institutionen mit Personenbezug (84 GND aus P227 der
+Items und aus GEPRIS, 81 davon im Dump als Körperschaft) und verfolgt ihre Oberbegriffe in der
+Sachbegriff-Hierarchie. 63 Sätze haben einen Oberbegriff, 10 keinen (z. B. „Deutsche Technische Hochschule
+Brünn“, „Kaiser-Wilhelm-Institut für Metallforschung (Stuttgart)“). Häufigste Vorfahren: Hochschule (56),
+Universität (55), Technische Universität (20), Forschungseinrichtung (7).
+
+| Wurzel (exakter Name) | GND | Begriffe darunter | Körperschaften (DE/AT/CH) |
+|---|---|---:|---:|
+| Hochschule | 4072560-1 | 67 | 8.609 (5.380) |
+| Forschungseinrichtung | 4017909-6 | 13 | 2.723 (1.644) |
+| Akademie | 4138124-5 | 8 | 501 (280) |
+| Wissenschaftliche Gesellschaft | 4066581-1 | 24 | 1.783 (952) |
+| Sternwarte | 4183154-8 | 2 | 230 (120) |
+
+„Universität“, „Technische Hochschule“, „Behörde“ und „Labor“ sind keine eindeutigen Wurzeln: Sie fehlen als
+exakter Name oder liegen schon unter „Hochschule“. Unter „Akademie“ liegen auch Evangelische, Katholische,
+Militär- und Ritterakademien. Unter „Hochschule“ liegen auch Kunst- und Filmhochschulen sowie „Lehrstuhl“.
+Der Filter dient deshalb nur dazu, Kandidaten zur Handprüfung zu finden und die Tabelle abzugrenzen. Er
+wird nicht zur Typisierung verwendet.
+
+### GND-Dump Personen (Stand 07.12.2026)
+
+```bash
+curl -O https://data.dnb.de/opendata/authorities-gnd-person_lds_20261013.jsonld.gz   # 1,45 GB, nach data/gnd/
+python -m explore.explore_gnd_personen --kohorte material   # ~20 min; Sachbegriff-Dump im selben Ordner
+```
+
+**Umfang.** 6.707.519 Datensätze, davon 6.675.862 Personen (alle `DifferentiatedPerson`; dazu Familie,
+Herrscher, literarische Figuren u. a. als Zusatztyp). Ein Durchlauf dauert rund 20 Minuten. 17 % der
+Namen stehen in NFD (zerlegte Umlaute) und werden nach NFC gebracht. Keine defekten Knoten, keine
+falsche Prüfziffer in der Pilotmenge.
+
+**Aufbau.** Wie beim Körperschafts-Dump flache Knoten (Datensatz, `/about`, leere Knoten). Neu: **Berufe
+stehen nicht direkt am Satz**, sondern in einem leeren Knoten vom Typ `rdf:Seq` (`rdf:_1`, `rdf:_2` … →
+Sachbegriff-URI), der im Dump **vor** dem Satz steht. 4.164.458 solche Listen; alle Verweise ließen
+sich auflösen (2.782 Listen ohne Verweis). Ohne diese Auflösung erscheinen Berufe nur als `_:node…`.
+
+**Felder** (Anteil aller Personen / Pilotmenge mit Pilotberuf, Biografie-Treffer oder Wikidata-Kohorte,
+10.030 Sätze):
+
+| Feld (`gndo:`) | alle | Pilot |
+|---|---:|---:|
+| `professionOrOccupation` (über `rdf:Seq`) | 62,3 % | 79,5 % |
+| `dateOfBirth` / `dateOfDeath` | 51,6 / 18,8 % | 66,7 / 28,7 % |
+| `periodOfActivity` | 19,3 % | 10,4 % |
+| `placeOfBirth` / `placeOfDeath` / `placeOfActivity` | 22,0 / 6,8 / 18,1 % | 33,6 / 13,9 / 30,1 % |
+| `affiliation` | 17,5 % | 40,7 % |
+| `academicDegree` | 14,9 % | 46,1 % |
+| `biographicalOrHistoricalInformation` | 44,7 % | 71,1 % |
+| `geographicAreaCode` | 85,3 % | 88,4 % |
+| `gndSubjectCategory` / `fieldOfStudy` | 14,7 / 2,2 % | 12,3 / 2,8 % |
+| `variantNameForThePerson` | 43,2 % | 51,2 % |
+| `owl:sameAs` Wikidata / VIAF | – | 60,4 / 90,4 % |
+| `gender` | 100 % | 100 % |
+
+**Datumsformen.** Anders als bei Körperschaften meist ISO: `dateOfBirth` `1872` (2,6 Mio.), `1872-09-06`
+(0,8 Mio.), `1872-09`; daneben Klammerformen `[18XX]`, `[187X]`, `[XXXX]`, `[1872?]`, `[1872/1873]`,
+`[06.09.1872]`, `[19. Jh.]`, `[um 1872]`, `[nach 1872]`, `[fl. 1872]`, v. Chr. als `-0050`.
+`periodOfActivity` ist Freitext (`1872-`, `1872-1890`, `ca. vor 1872`, `ca. 19. Jh.`,
+`ca. 2. H. 19. Jh.`). Der Datumsparser für Personen wird daran getestet.
+
+**Berufe der Pilotkohorte.** Die GND hat **keine** Berufsbegriffe „Kristallograph“ oder „Metallurg“.
+Vorhanden sind Mineraloge (4329065-6, 2.441 Personen), Mineralogin (7626391-5, 209),
+Werkstoffwissenschaftler (1100324569, 2.113) und Werkstoffwissenschaftlerin (1100324631, 541); einige
+Sätze tragen das Fach als Beruf (Metallurgie 27, Mineralogie 20, Werkstoffkunde 38). Welche Berufe die
+GND-Sätze der Wikidata-Kohorte tragen (1.540 Sätze mit Wikidata-Link):
+
+| GND-Beruf | Sätze | | GND-Beruf | Sätze |
+|---|---:|---|---|---:|
+| Mineraloge | 781 | | Physiker | 98 |
+| Geologe | 475 | | Petrologe | 75 |
+| Hochschullehrer | 188 | | Werkstoffwissenschaftler | 69 |
+| Chemiker | 144 | | Bergingenieur | 32 |
+| ohne Beruf | 143 | | Metallurgie (als Beruf) | 6 |
+| Ingenieur | 115 | | | |
+
+Metallkundler und Kristallographen sind in der GND also meist **Chemiker, Physiker, Ingenieur oder
+Hochschullehrer**. Für sie reicht der GND-Beruf als Filter nicht. Der Biografie-Freitext (Kristallograph,
+Metallurg, Metallkunde …) findet weitere 3.983 Sätze, aber ungenau; er dient nur als Hinweis für die
+Longlist.
+
+**Lücke (Rohschätzung).** Pilotberuf in der GND, geboren 1800–1945, verstorben: 1.342 Sätze; 1.204 mit
+Wikidata-Link, **138 ohne** (58 `XA-DE`, 22 `XD-US`, 10 `XA-RU`). 2.264 Sätze mit Pilotberuf haben kein
+Geburtsjahr. Weil die Wikidata-Links der GND Rückverweise auf P227 sind, ist „ohne Link“ meist „ohne
+Item mit dieser P227“; das prüft die Longlist live.
+
+**Geschlecht.** `gender` steht an jedem Satz. Ob es aus einer Quelle oder aus dem Vornamen stammt, ist
+nicht erkennbar. Es wird deshalb **nicht** als Beleg für P21 verwendet. Die Berufsbezeichnung (Mineralogin,
+Werkstoffwissenschaftlerin: 750 Sätze der Pilotmenge) dient nur zum Auffinden.
+
+### Europeana-Agents (Stand 07.12.2026)
+
+```bash
+python -m explore.explore_europeana_agents --sample 200 --control Q6694
+```
+
+- **Felder** (200 zufällige volle Agents): Geburtsdatum 91,5 %, Sterbedatum 48 %, Geburtsort 32,5 %,
+  Sterbeort 15,5 %, `professionOrOccupation` 36 % (immer als Europeana-Konzept-URI
+  `concept/<n>`), `note` 99,5 %, `hasMet` 32,5 %. Keine `biographicalInformation`, kein `gender`.
+- **Objektzahl: Suchfeld `edm_agent`.** An Positivkontrollen ist `edm_agent:"http://data.europeana.eu/agent/<n>"`
+  gleich der Freitextsuche nach der URI und umfasst Urheber, Mitwirkende und Thema. `isAggregatedBy.recordCount`
+  liegt darunter: Alexander von Humboldt (agent/166669) 373 statt 781, Karl von Rotteck 306 statt 517,
+  Gustav Pfizer 367 statt 560 (`proxy_dc_creator` allein: 545, 396, 18).
+- **`recordCount` 0 ist nicht immer 0:** Von 80 Agents mit `recordCount` 0 haben 2 laut Suche Objekte
+  (18 bzw. 1). Das betrifft auch `fehlt_ohne_objekte` bei `persons` (Lauf 19.11.2026), das über
+  `recordCount` entscheidet.
+- **Kohorte `material`:** Nur **10 der 2.752** Personen haben einen Europeana-Agent, 7 davon schon mit
+  P7704; 2 der 3 übrigen stehen in den Vorschlägen vom 19.11. Europeana ist für diese Kohorte keine
+  Scouting-Quelle, sondern höchstens Beleg- und Materialquelle.
+
 ### DDB (Stand 15.11.2026)
 
 **Authentifizierung:** `GET /institutions`, `/items/…` und `/search/index/…` funktionieren
@@ -1460,6 +2146,88 @@ Erkundungsskript wurde danach wieder entfernt, weil der Nutzen zu klein war.
 - **Grund für den Abbruch:** Bei den vorhandenen Items gibt es kaum etwas zu ergänzen. Neue Items
   für über 100.000 Denkmäler wären ein eigenes Bot-Vorhaben. Bei Bodendenkmälern wären exakte
   Koordinaten zudem heikel.
+
+### Türkei: Register und Listen für Museen, Bibliotheken, Archive (Stand 05.12.2026)
+
+Geprüft wurde, welche Quellen und Properties sich eignen. Für Museen ist ein Teil davon im Kommando
+`tuerkei` umgesetzt (siehe „Museen, Bibliotheken und Archive in der Türkei“ oben).
+Alle Property-IDs und Klassen sind live in Wikidata nachgeschlagen.
+
+**Ausgangslage in Wikidata.** Gezählt wurden Items mit P17 = Q43 (Türkei) und P31/P279* =
+Museum (Q33506), Bibliothek (Q7075) oder Archiv (Q166118):
+
+| Angabe | Museen | Bibliotheken | Archive |
+|---|---|---|---|
+| Items | 1.018 | 230 | 12 |
+| P131 Verwaltungseinheit | 97 % | 76 % | 75 % |
+| P625 Koordinaten | 89 % | 72 % | 67 % |
+| P571 Gründung | 30 % | 22 % | 67 % |
+| P856 Website | 22 % | 21 % | 67 % |
+| P6375 Adresse | 4 % | 11 % | 33 % |
+| P281 Postleitzahl | 2 % | 6 % | 8 % |
+| P1329 Telefon / P968 E-Mail | 1 % / 1 % | 2 % / 2 % | 17 % / 8 % |
+| P137 Betreiber / P127 Eigentümer / P749 übergeordnete Organisation | 3 / 3 / 7 % | 2 / 3 / 5 % | 0 / 17 / 17 % |
+| P1174 Besucher pro Jahr | 14 Items | 0 | 0 |
+| P11729 Kulturenvanteri | 70 % | 47 % | 25 % |
+| P791 ISIL | 0 | 0 | 0 |
+| Label tr / mul / de | 1.013 / 11 / 108 | 225 / 105 / 8 | 12 / 1 / 3 |
+| Beschreibung de | 306 | 19 | 2 |
+| Artikel trwiki / dewiki | 515 / 72 | 68 / 7 | 8 / 2 |
+
+Die größten Lücken sind Adresse, Kontakt, Träger, ISIL sowie deutsche Labels und Beschreibungen.
+
+**Amtliche Register und Listen**
+
+| Quelle | Inhalt | Properties | Zugriff, Hinweise |
+|---|---|---|---|
+| [muze.gov.tr](https://muze.gov.tr/muzeler), Museumsportal des Kulturministeriums (KVMGM) | Detailseite je staatlichem Museum und Grabungsort mit Kennung `SectionId`/`DistId` (z. B. `SGT01`/`SGT`). Felder: Adresse mit PLZ, E-Mail, Telefon, Koordinaten, Öffnungs- und Schließzeit, Ruhetage, Eintritt | P6375, P281, P968, P1329, P8626/P8627, P3025/P3026, P2555, P856; P625 nur zum Abgleich | robots.txt erlaubt alles. Die Sitemap nennt 64 Detailseiten; 37 Museums-Items haben schon P856 auf muze.gov.tr. Für die Kennung gibt es keine Property; ein Property-Vorschlag wäre möglich. Nutzungsbedingungen nicht geprüft |
+| [Liste der Privatmuseen](https://kvmgm.ktb.gov.tr/TR-135633/ozel-muzeler.html) (KVMGM) | 457 Museen in 58 Provinzen. Spalten: Name, Provinz, Träger (Gemeinde, Universität, Stiftung, Firma, Person), aufsichtführendes Staatsmuseum | P131 (Provinz), P137 bzw. P127 (Träger) | Ohne Kennung, Adresse und Koordinaten. Der Abgleich gelingt nur über Name und Provinz, also nur mit Handprüfung. Für das aufsichtführende Museum gibt es keine passende Property (P5052 bedeutet „Aufsichtsratmitglied“) |
+| [Bibliotheksliste](https://earsiv.gov.tr/Kutuphane-Listesi.aspx) der KYGM (Generaldirektion Bibliotheken; verlinkt unter „Kütüphanelerimizin İletişim Bilgileri“) | Öffentliche Bibliotheken des Ministeriums. Spalten: Provinz, Kreis, Name, Status, Adresse, Telefon, Web, E-Mail | P6375, P1329, P968, P856, P131 (Kreis) | 100 Zeilen je Seite, Blättern per ASP.NET-Postback. Status „geschlossen“ nur als Hinweis |
+| [Websites der Bibliotheken](https://kygm.ktb.gov.tr/TR-134547/kutuphanelerimize-ait-internet-siteleri.html) (KYGM) | Rund 218 Zeilen Name → `https://<ort>.kutuphane.gov.tr` | P856 | Abgleich über Name, also nur unsicher |
+| [Statistiken der KVMGM](https://kvmgm.ktb.gov.tr/TR-176422/istatistikler.html) | Die neueste verlinkte Museumsstatistik ist von 2016 | P1174 höchstens für 2016 | Veraltet |
+| [Devlet Arşivleri](https://www.devletarsivleri.gov.tr/) (Staatsarchive), [Katalog](https://katalog.devletarsivleri.gov.tr/) | Bestände der Staatsarchive | P485 „archiviert in“ an Items von Beständen | Ein Verzeichnis der Archive in der Türkei wurde nicht gefunden |
+| ISIL | – | P791 | In Wikidata gibt es keinen Wert mit `TR-`; eine türkische ISIL-Vergabestelle wurde nicht gefunden. P791 ist daher nicht zu füllen |
+
+**Inventare mit eigener Wikidata-Property**
+
+| Property | Quelle | Verwendungen (05.12.2026) | Hinweise |
+|---|---|---|---|
+| P11729 Kulturenvanteri monument ID | kulturenvanteri.com (privates Inventar) | 70.399, davon 70 % der Museen | Wichtigster vorhandener Schlüssel. robots.txt sperrt KI-Crawler (u. a. ClaudeBot, anthropic-ai); Inhalte nur von Hand nutzen |
+| P8698 Turkey's Culture Portal ID | kulturportali.gov.tr (Kulturministerium) | 236, davon 16 Museen | robots.txt sperrt KI-Crawler (u. a. ClaudeBot, Claude-User) |
+| P6117 Envanter.gov.tr Monument ID | envanter.gov.tr | 153 | Server antwortete am 05.12.2026 nicht |
+| P13544 Black Sea Cultural Inventory ID | karadeniz.gov.tr (Schwarzmeerregion) | 4 | Erreichbar, robots.txt ohne Einschränkung |
+| P14214 Foto Atlas taxonomy ID | fotoatlas.net | 2.496, davon 32 Museen und 16 Bibliotheken | – |
+| P13022 Koha Kütüphane ID | koha.ekutuphane.gov.tr (Verbundkatalog, Normdaten) | 3.033 | Ob Körperschaftsdatensätze für Bibliotheken enthalten sind, ist ungeprüft |
+| P7314 TDV Encyclopedia of Islam ID | islamansiklopedisi.org.tr | 43 Museen, 51 Bibliotheken | Für P1343 „beschrieben in“ und Gründungsdaten (P571) als Beleg |
+
+**Schutzstatus der Gebäude (P1435).** Für die Türkei werden vor allem diese Werte verwendet:
+- Q133462433 „korunması gerekli kültür varlığı“ (284 Items)
+- Q135902215 und Q135902216, Gruppe 1 (127 Items) und Gruppe 2 (4 Items)
+
+Die Grundlage wären die Beschlüsse der Denkmalräte. Die Seite „Tescil Kararları“ der KVMGM lieferte beim Abruf jedoch keinen Inhalt.
+
+**Ortsangaben (P131).** Die Ortsangaben in den Listen (Provinz, Kreis, Mahalle) lassen sich über die
+TÜİK-Kennungen an den Orts-Items auflösen: P14358 Provinz, P14366 Kreis, P12883 Mahalle und
+P13588 Dorf.
+
+**Weitere Listen, nur zum Finden fehlender Items** (nicht als Beleg):
+- Türkische Wikipedia: „Türkiye'deki müzeler listesi“ und Listen je Stadt (Ankara, İstanbul, İzmir,
+  Antalya, Samsun, Gaziantep), außerdem „Türkiye'deki kütüphaneler listesi“ sowie Bibliothekslisten für
+  Ankara, İstanbul und Sakarya.
+- Kommunale Open-Data-Portale wie [İzmir](https://acikveri.bizizmir.com/) und Kadıköy. Die Lizenz ist je
+  Datensatz zu prüfen. Bei İzmir verbietet robots.txt den Pfad `/api/`.
+
+**OpenStreetMap.** P11693, P10689 und P402 sind verbreitet. OSM-Daten stehen unter ODbL, deshalb werden
+Koordinaten und Adressen nicht nach Wikidata (CC0) übernommen, sondern nur zum Vergleich genutzt.
+
+**Labels und Beschreibungen.** 99 % der Museen haben ein türkisches Label, aber nur 11 ein mul-Label.
+Lmul lässt sich daher aus dem tr-Label ableiten, nach demselben Schema wie bei `labels`. Für Dde gilt
+das Schema „<Art> in <Ort>, Türkei“ wie bei `descriptions`. Dabei steht in der Beschreibung
+„in der Türkei“ mit Artikel, wenn kein Ort bekannt ist.
+
+**Belege.** Aussagen aus diesen Quellen erhalten S854 (URL der Detailseite oder Liste) und S813
+(Abrufdatum). Die Listen haben keine Kennungen. Abgleiche nur über den Namen bleiben deshalb
+Prüffälle und werden nie automatisch zu Aussagen.
 
 ### Folgerungen
 
@@ -1551,20 +2319,30 @@ glamsync/
   contacts.py               # Telefon/E-Mail aus dem ISIL-Verzeichnis (ohne Netz, getestet)
   duplicates.py             # Dubletten-Verdacht je Item-Paar (ohne Netz, getestet)
   population.py             # Einwohnerzahlen DE/AT: Quellen und Abgleich (Abgleich getestet)
+  turkey.py                 # GLAM in der Türkei: Lmul, Dde; Museen auch P137, P6375 (Logik ohne Netz, getestet)
   gnd.py                    # GND-Körperschaften: Name + Ort, Zeitraum, Umlenkungen, Mix'n'match,
                             # Bezeichnungen (ohne Netz, getestet)
   pipeline.py               # Ablauf fetch / compare / export-qs
+  scientists/               # Naturwissenschaftler: profile.py (Suchprofil), props.py (Property-/QID-Prüfung),
+                            # privacy.py (Sperrliste P8274), europe.py (Staatenliste), baseline.py (Ausgangslage),
+                            # entities.py (Items mit Referenzen), dates.py (GND-Lebensdaten), evidence.py
+                            # (Belegstärke, Lücke), longlist.py, report.py (xlsx/CSV/Dossiers),
+                            # pages.py (Fachquellen-Seiten einzeln, robots.txt), statements.py (Aussagen → QS),
+                            # quellen.py (ÖBL/BSČZ-Lebensdaten, GEPRIS-Anträge), institutions.py (Schritt 5),
+                            # cli.py (Kommandogruppe scientists); Logik ohne Netz getestet
   export.py, __main__.py    # Ausgabe, CLI
 explore/                    # Erkundungsskripte
 tests/                      # pytest
 openapi.yaml                # OpenAPI-Spezifikation der DDB-API
+config/                     # Suchprofil naturwissenschaft.yaml; erzeugt: europa_staaten.yaml, sperrliste_p8274.yaml
+NOTIZEN.md                  # aufgelöste Properties, Constraints, QIDs (scientists props)
 ```
 
 ## Lizenz
 
 Apache License 2.0, siehe [LICENSE](LICENSE).
 
-## Anreicherung aus der GND (P214, P213, P571, P131, P31)
+## Anreicherung aus der GND (P214, P213, P131, P31)
 
 ```bash
 python -m glamsync enrich --source gnd --country Q183   # bzw. Q40, Q39
@@ -1577,32 +2355,10 @@ Aussagen werden live über die Wikidata-API gelesen. Ergänzt wird nur, was fehl
 | Property | Regel | Ausgabe |
 |---|---|---|
 | P214 VIAF / P213 ISNI | Wert aus dem GND-Satz; steht er schon an einem anderen Item → nur Bericht | `<datum>_P214_gnd_<land>_neu_…`, `<datum>_P213_…` |
-| P571 Gründung | nur genaues Jahr (Genauigkeit Jahr); GND-Satz mit Vorgänger → nur Bericht (Beginn ist meist eine Umbenennung), außer der Vorgänger hat ein eigenes Item; Gebäudehinweise am Item → mit P518 = Museum/Bibliothek/Archiv | `<datum>_P571_gnd_<land>_neu_…` |
 | P131 Ort | genau ein GND-Ort mit QID; nennt der Name einen Ortsteil dieses Ortes, aber nicht den Ort selbst → nur Bericht | `<datum>_P131_…` |
 | P31 Art | erster GND-Oberbegriff mit freigegebener Klasse ersetzt Museum/Bibliothek/Archiv; die allgemeine Aussage wird nur ohne Fundstellen/Qualifikatoren entfernt; gemischte P31 (z. B. Gebäude + Museum) bleiben | `<datum>_P31_gnd_<land>_ersetzen_…` |
 
-**P571: Gründung oder Umbenennung, Organisation oder Gebäude.** Hinweis eines Wikidata-Nutzers vom
-29.11.2026 (z. B. Q1347881 ULB Tirol mit P571 2007, Q1571914 Rupertinum). Zwei Ursachen:
-- **Vorgänger:** Die GND legt bei Umbenennung oder Neuordnung einen neuen Satz an. Sein Beginn ist
-  dann nicht die Gründung (ULB Tirol 2007, Vorgänger UB Innsbruck; HStA Darmstadt 1945). Ein
-  Vorgänger mit eigenem Item zählt nur, wenn dessen Name zum GND-Vorgänger passt (Ähnlichkeit ≥ 0,8;
-  echte Vorgänger 0,83–1,00, falsche P227 wie GND 10192-8 „UB Innsbruck“ an Q114588747 „Bibliothek des
-  Ferdinandeums“ 0,42–0,55). Nachprüfung 29.11.: von den 332 am 24.11. eingespielten P571 werden 166
-  gelöscht (DE 121, AT 23, CH 22; davon 8 mit der Vorgänger-GND am selben Item, auch an Items mit
-  mehreren GND), die übrigen Nachfolger mit passendem Vorgänger-Item bleiben. P518 nachtragen: 105
-  (57 vom 24.11., 48 aus QuickStatements-Batch #296646 vom 22.11.).
-- **Gebäude und Organisation in einem Item:** Wikidata kennzeichnet das mit P518 an P571 (an Museen
-  98 × P518 = Museum Q33506, 38 × = Gebäude Q41176; Talk:Q33506 ohne Ergebnis). Gebäudehinweise sind
-  P84 Architekt, P1435 Denkmalstatus, P149 Baustil oder eine P31-Klasse unter Bauwerk (Q811979), die
-  nicht zugleich Museum/Bibliothek/Archiv ist („Kunstmuseum“ ist in Wikidata Unterklasse von
-  „Museumsgebäude“ und zählt deshalb nicht). Besser wären getrennte Items (P276/P159 ↔ P466), aber
-  nur von Hand.
-
-Jeder Lauf prüft auch die schon eingespielten eigenen P571 (Wert = GND-Jahr, einzige Fundstelle S248
-GND, ohne Qualifikator) nach denselben Regeln:
-`<datum>_P571_gnd_<land>_loeschen_partNN.txt` (Vorgänger, `-Q…|P571|…`) und
-`<datum>_P571_gnd_<land>_p518_neu_partNN.txt` (Gebäudehinweise, P518 nachtragen – immer zutreffend, weil das
-Jahr aus dem GND-Satz der Körperschaft stammt; bei gemischter P31 die GND-Art).
+Gründung und Auflösung (P571/P576) stehen seit 05.12.2026 im Kommando `gnd-daten` (nächster Abschnitt).
 
 Zuordnung Oberbegriff → Klasse: `data/gnd_oberbegriff_p31.csv` (Spalte `freigegeben` = `ja`).
 Neue Oberbegriffe werden bei jedem Lauf ergänzt (Suche über das deutsche Label, auch klein
@@ -1622,3 +2378,92 @@ geschrieben; nur Unterklassen von Museum/Bibliothek/Archiv). Bericht aller Vorsc
   Ortsnamen de/fr/it/rm/en) ohne ISIL, dessen Label einem Registernamen sehr ähnlich ist (≥ 0,95,
   kompakt, Ortsname darf fehlen). Bei Berliner Datensätzen zählt nur der volle Name, nicht die
   Kurzform (die lässt Zusätze wie „…, Bibliothek“ weg). → `<datum>_P791_isil_<land>_neu_…`
+
+## Gründung, Auflösung und Zeitraum aus der GND (P571, P576, P227-Qualifikatoren)
+
+```bash
+python -m glamsync gnd-daten --country Q183   # bzw. Q40, Q39
+```
+
+Ein GND-Satz einer Körperschaft beschreibt eine **Namensphase einer Organisation**, nie ein Gebäude.
+Bei einer Umbenennung legt die GND einen neuen Satz an und verknüpft beide (Vorgänger/Nachfolger).
+Ein Umzug allein erzeugt keinen neuen Satz. Beginn und Ende eines Satzes bedeuten deshalb je nach
+Stellung in der Kette etwas anderes (Regeln in `glamsync/gnddates.py`):
+
+| Beginn des Satzes | Bedeutung | Vorschlag |
+|---|---|---|
+| kein Vorgänger | Gründung | P571 – `neu` nur streng (s. u.), sonst `pruefen` |
+| ein Vorgänger, der nur diesen Nachfolger hat | Umbenennung | kein P571, nur P580 an der P227 |
+| mehrere Vorgänger | Fusion | P571 + P1365 je Vorgänger, nur wenn alle Vorgänger ein eigenes Item mit passendem Namen haben (`pruefen`), sonst Bericht |
+| Vorgänger mit mehreren Nachfolgern | Ausgliederung | P571 + P807, Bedingung wie bei Fusion |
+
+| Ende des Satzes | Bedeutung | Vorschlag |
+|---|---|---|
+| kein Nachfolger | Auflösung | P576 – `neu`, wenn P571 des Items = GND-Beginn, sonst `pruefen` |
+| ein Nachfolger, der nur diesen Vorgänger hat | Umbenennung | kein P576; P582 an der P227. Steht die neue GND am selben Item, bekommt die alte P227 zusätzlich P2868 (Rolle) = Q29569274 „früherer Name“. Steht sie an keinem Item → P227 ergänzen (`pruefen`); hat sie ein eigenes Item → P1366 (`pruefen`) |
+| Nachfolger mit mehreren Vorgängern | in Fusion aufgegangen | P576 + P1366, nur mit Nachfolger-Item (`pruefen`) |
+| mehrere Nachfolger | Teilung | P576 + P1366 je Nachfolger, nur mit Items aller Nachfolger (`pruefen`) |
+
+Ungenaue Daten (`19XX`, „ca.“) und mehrere Zeiträume (Wiedereröffnung, `1924 / 1965–1944`) stehen nur
+im Bericht. Ein Umzug im Freitext ändert kein Datum der Organisation (nur Bericht).
+
+**Strenge Regel für P571 `neu`:** Satz ohne Vorgänger und ohne Nachfolger, das Item trägt nur diese
+GND (und sonst kein Item), der Freitext der GND (`biographicalOrHistoricalInformation`) deutet nicht
+auf ältere Wurzeln hin („gegründet 1850“, „umbenannt“, „hervorgegangen“, „eröffnet“ …), einfacher
+Zeitraum, das Item hat noch keine P571 (gleich welcher Rang). Alles andere ohne Vorgänger → `pruefen`.
+
+**Belege (Exploration 05.12.2026, Dump 13.10.2026).** 24.642 GLAM-Sätze, davon 5.588 in 3.172
+Ketten (84 % linear = Umbenennungen); Kanten 78 % 1:1, 15 % Fusion, 8 % Teilung; 16 % der Übergänge
+mit Sitzwechsel. Verglichen mit unabhängig belegten P571 (DE/AT/CH):
+- Beginn eines Satzes **mit** Vorgänger = P571 nur in 19 % (Kettenanfang 30 %, früher 50 %) → nie P571;
+- Satz **ohne** Vorgänger (n = 684): 73 % gleich, 78 % ±1 Jahr; strenge Regel (n = 446): 76 %/81 %,
+  ohne Gebäudehinweis 81 %/85 %; übrige Fälle nur 66 %;
+- Fusion ohne Items aller Vorgänger: 38 % (n = 66) → nur Bericht;
+- Ende mit Nachfolger ohne eigenes Item: 446 von 476 Items haben keine P576 → nie P576.
+
+**Organisation oder Gebäude.** Hinweis eines Wikidata-Nutzers vom 29.11.2026 (z. B. Q1347881 ULB Tirol
+mit P571 2007, Q1571914 Rupertinum). Hat das Item Gebäudehinweise (P84 Architekt, P1435 Denkmalstatus,
+P149 Baustil oder eine P31-Klasse unter Bauwerk Q811979, die nicht zugleich Museum/Bibliothek/Archiv
+ist – „Kunstmuseum“ ist Unterklasse von „Museumsgebäude“ und zählt nicht), bekommen P571/P576 den
+Qualifikator P518 = Museum/Bibliothek/Archiv (an Museen in Wikidata üblich: P518 = Q33506, für das
+Gebäude Q41176). Ein Nachbar-Item zählt nur, wenn sein Name zum GND-Satz passt (Ähnlichkeit ≥ 0,8;
+falsche P227 wie GND 10192-8 „UB Innsbruck“ an Q114588747 „Bibliothek des Ferdinandeums“ 0,42–0,55).
+
+**Nachprüfung von Aussagen mit der GND als einziger Quelle.** P571/P576 mit genau einer Fundstelle
+S248 GND (höchstens mit S227, S813) werden nach denselben Regeln geprüft: Umbenennungsjahre als P571 oder
+P576 → Löschzeile (nur wenn genau eine Aussage diesen Wert hat und kein Gründungssatz am Item im selben
+Jahr beginnt); Fusions-/Ausgliederungsjahre ohne Vorgänger-Items → Löschzeile nur auskommentiert (das Item
+kann die neu entstandene Organisation sein, z. B. UB Frankfurt 2005); P571 an Items mit Gebäudehinweisen
+ohne P518 → P518 nachtragen. Solche P571 zählen auch nicht als Beleg für P576 `neu` (Biodiversitätsmuseum
+Göttingen: P571 1818 aus der GND, GND-Satz 1818–1880 beschreibt die historische Sammlung).
+
+Quelle neuer Aussagen: S248 Q36578 + S227 (GND des Satzes, also der Namensphase) + S813. Qualifikatoren
+an P227 bekommen keine eigene Fundstelle.
+
+| Datei (`out/<datum>/`) | Inhalt |
+|---|---|
+| `<datum>_P227_gnd_<land>_zeitraum_partNN.txt` | P580/P582 und P2868 an vorhandenen P227 (direkt) |
+| `<datum>_P571_gnd_<land>_neu_…`, `<datum>_P576_gnd_<land>_neu_…` | strenge Fälle (direkt) |
+| `<datum>_P571_gnd_<land>_pruefen_…` | Gründung, Fusion (P1365), Ausgliederung (P807) – auskommentiert (`## ` Grund, `#` Befehl) |
+| `<datum>_P576_gnd_<land>_pruefen_…` | Auflösung, Aufgehen, Teilung (P1366), fehlende Nachfolger-GND (P227) – auskommentiert |
+| `<datum>_P571_gnd_<land>_loeschen_…`, `<datum>_P576_gnd_<land>_loeschen_…` | Aussagen nur aus der GND, die ein Umbenennungsjahr sind (direkt) |
+| `<datum>_P571_gnd_<land>_loeschen_pruefen_…` | P571 nur aus der GND = Fusions-/Ausgliederungsjahr – auskommentiert |
+| `<datum>_P571_gnd_<land>_p518_neu_…` | P518 an eigenen P571 (Gebäudehinweise) |
+| `<datum>_gnd_daten_<land>.csv` / `.md` | alle Vorschläge mit Regel und Hinweis / Zusammenfassung |
+
+**Ergebnis 05.12.2026** (Dump 13.10.2026; DE 10.257 GND-Sätze an 4.324 Items, AT 1.219, CH 963):
+
+| Vorschlag | DE | AT | CH | Datei |
+|---|---:|---:|---:|---|
+| P580/P582/P2868 an P227 | 1.862 (P2868: 94) | 169 (5) | 216 (2) | `zeitraum` (direkt) |
+| P571 Gründung, streng | 146 | 2 | 1 | `P571_…_neu` (direkt) |
+| P571 Gründung, zu prüfen | 46 (+1 Ausgliederung mit P807) | 0 | 0 | `P571_…_pruefen` |
+| P576 Auflösung, sicher | 4 | 0 | 0 | `P576_…_neu` (direkt) |
+| P576/P1366/P227 zu prüfen | 142 | 13 | 11 | `P576_…_pruefen` |
+| P571/P576 = Umbenennungsjahr löschen | 11 + 1 | 0 | 0 | `loeschen` (direkt) |
+| P571 = Fusionsjahr ohne Vorgänger-Items | 5 | 1 | 2 | `loeschen_pruefen` |
+| P518 an P571 nachtragen | 1 | 0 | 0 | `p518_neu` (direkt) |
+
+Ohne QuickStatements, nur im Bericht: DE 141 Beginn = Umbenennung, 25 Items mit mehreren GND-Sätzen,
+10 Wiedereröffnungen, 23 Umzüge im Freitext. Die P571-Löschungen vom 29.11. (`enrich`) sind schon
+eingespielt; die neue Löschdatei enthält nur Fälle, die die alte Regel nicht erkannte.

@@ -1,0 +1,236 @@
+# Vom Tool erzeugt (python -m glamsync scientists props) – nicht von Hand ändern.
+# Properties mit P8274 „living people protection class“; Abfrage und Stand siehe unten.
+stand: '2026-12-08'
+abfrage: SELECT ?prop ?cls WHERE { ?prop wdt:P8274 ?cls . ?prop a wikibase:Property . }
+klassen:
+  Q44597997: property likely to be challenged
+  Q44601380: property that may violate privacy
+properties:
+  P19:
+    label: place of birth
+    klassen:
+    - Q44601380
+  P21:
+    label: sex or gender
+    klassen:
+    - Q44601380
+  P39:
+    label: position held
+    klassen:
+    - Q44601380
+  P69:
+    label: educated at
+    klassen:
+    - Q44601380
+  P91:
+    label: sexual orientation
+    klassen:
+    - Q44597997
+    - Q44601380
+  P106:
+    label: occupation
+    klassen:
+    - Q44601380
+  P108:
+    label: employer
+    klassen:
+    - Q44601380
+  P140:
+    label: religion or worldview
+    klassen:
+    - Q44597997
+    - Q44601380
+  P157:
+    label: killed by
+    klassen:
+    - Q44597997
+  P172:
+    label: ethnic group
+    klassen:
+    - Q44597997
+    - Q44601380
+  P451:
+    label: unmarried partner
+    klassen:
+    - Q44597997
+    - Q44601380
+  P551:
+    label: residence
+    klassen:
+    - Q44601380
+  P553:
+    label: website account on
+    klassen:
+    - Q44601380
+  P569:
+    label: date of birth
+    klassen:
+    - Q44601380
+  P570:
+    label: date of death
+    klassen:
+    - Q44597997
+  P941:
+    label: inspired by
+    klassen:
+    - Q44597997
+  P968:
+    label: email address
+    klassen:
+    - Q44601380
+  P1050:
+    label: medical condition
+    klassen:
+    - Q44597997
+    - Q44601380
+  P1142:
+    label: political ideology
+    klassen:
+    - Q44597997
+  P1196:
+    label: manner of death
+    klassen:
+    - Q44597997
+  P1329:
+    label: phone number
+    klassen:
+    - Q44601380
+  P1387:
+    label: political alignment
+    klassen:
+    - Q44597997
+    - Q44601380
+  P1399:
+    label: convicted of
+    klassen:
+    - Q44597997
+    - Q44601380
+  P1477:
+    label: birth name
+    klassen:
+    - Q44601380
+  P1576:
+    label: lifestyle
+    klassen:
+    - Q44597997
+    - Q44601380
+  P1595:
+    label: charge
+    klassen:
+    - Q44597997
+    - Q44601380
+  P1853:
+    label: blood type
+    klassen:
+    - Q44597997
+    - Q44601380
+  P2067:
+    label: mass
+    klassen:
+    - Q44597997
+    - Q44601380
+  P2218:
+    label: net worth
+    klassen:
+    - Q44601380
+  P2900:
+    label: fax number
+    klassen:
+    - Q44601380
+  P3150:
+    label: birthday
+    klassen:
+    - Q44601380
+  P3716:
+    label: social classification
+    klassen:
+    - Q44597997
+    - Q44601380
+  P4174:
+    label: Wikimedia username
+    klassen:
+    - Q44601380
+  P5246:
+    label: Pornhub star ID
+    klassen:
+    - Q44597997
+    - Q44601380
+  P5267:
+    label: YouPorn performer ID (obsolete)
+    klassen:
+    - Q44597997
+    - Q44601380
+  P5389:
+    label: permanent resident of
+    klassen:
+    - Q44601380
+  P5540:
+    label: RedTube pornstar ID
+    klassen:
+    - Q44597997
+    - Q44601380
+  P5797:
+    label: Twitch username
+    klassen:
+    - Q44601380
+  P6322:
+    label: vehicle identification number
+    klassen:
+    - Q44601380
+  P6375:
+    label: street address
+    klassen:
+    - Q44601380
+  P6553:
+    label: personal pronoun
+    klassen:
+    - Q44597997
+    - Q44601380
+  P6837:
+    label: Keybase username
+    klassen:
+    - Q44601380
+  P6945:
+    label: Steam profile ID
+    klassen:
+    - Q44601380
+  P8002:
+    label: Social Security Death Index entry
+    klassen:
+    - Q44601380
+  P8659:
+    label: TDD number
+    klassen:
+    - Q44601380
+  P8720:
+    label: xHamster pornstar ID
+    klassen:
+    - Q44597997
+    - Q44601380
+  P8987:
+    label: ISDS ID
+    klassen:
+    - Q44601380
+  P9101:
+    label: Discord username
+    klassen:
+    - Q44601380
+  P12011:
+    label: tribe
+    klassen:
+    - Q44597997
+    - Q44601380
+  P13260:
+    label: romantic orientation
+    klassen:
+    - Q44601380
+  P14380:
+    label: YouPorn performer ID
+    klassen:
+    - Q44597997
+    - Q44601380
+nie_erzeugen:
+- P91
+- P102
+- P140
+- P172

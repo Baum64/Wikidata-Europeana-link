@@ -221,10 +221,12 @@ def load_subjects(path: Path, stats: Counter | None = None) -> tuple[dict[str, s
     return labels, parents
 
 
-def subject_types(labels: dict[str, str], parents: dict[str, set[str]]) -> tuple[dict[str, str], dict[str, set[str]]]:
-    """Wurzeln per exaktem Namen → ({typ: wurzel-gnd}, {sachbegriff: {typen}}) über die Hierarchie."""
+def subject_types(labels: dict[str, str], parents: dict[str, set[str]],
+                  root_names: dict[str, str] | None = None) -> tuple[dict[str, str], dict[str, set[str]]]:
+    """Wurzeln per exaktem Namen → ({typ: wurzel-gnd}, {sachbegriff: {typen}}) über die Hierarchie.
+    root_names: {typ: Name des Wurzelbegriffs}; Standard Museum/Bibliothek/Archiv."""
     roots: dict[str, str] = {}
-    for typ, name in ROOT_NAMES.items():
+    for typ, name in (root_names or ROOT_NAMES).items():
         hits = [g for g, l in labels.items() if l == name]
         if len(hits) != 1:
             raise ValueError(f"Wurzelbegriff {name!r} nicht eindeutig im Sachbegriff-Dump: {hits}")
@@ -338,7 +340,7 @@ class GndBody:
     name: str
     variants: list[str] = field(default_factory=list)  # Variant- und Kurzformen
     kinds: list[str] = field(default_factory=list)  # @type, z. B. CorporateBody
-    types: list[str] = field(default_factory=list)  # museum | library | archive
+    types: list[str] = field(default_factory=list)  # Wurzeltyp, z. B. museum | library | archive
     broader: list[str] = field(default_factory=list)  # Namen der Oberbegriffe, z. B. Kunstmuseum
     country: str = ""  # DE | DDR | DR (Deutsches Reich) | AT | CH | ''
     areas: list[str] = field(default_factory=list)
@@ -356,9 +358,13 @@ class GndBody:
     end_year: int | None = None
     period_raw: str = ""
     closed: bool = False
-    predecessors: list[str] = field(default_factory=list)  # gndo:precedingCorporateBody
-    successors: list[str] = field(default_factory=list)  # Sätze, die diesen als Vorgänger nennen
+    predecessors: list[str] = field(default_factory=list)  # gndo:precedingCorporateBody (+ Gegenrichtung)
+    successors: list[str] = field(default_factory=list)  # gndo:succeedingCorporateBody (+ Gegenrichtung)
     historical: bool = False  # abgeschlossen UND ohne Nachfolger (wirklich aufgelöst)
+    history: str = ""  # gndo:biographicalOrHistoricalInformation (Freitext, mehrere mit „ | “)
+    # Nachbarsätze (Vorgänger und Nachfolger): {gnd: {name, names, preds, succs}} – preds/succs = Zahl
+    # ihrer eigenen Vorgänger/Nachfolger; daran erkennt glamsync/gnddates.py Fusion und Teilung
+    neighbors: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         # Die DNB liefert Umlaute zerlegt (NFD: „a“ + Trema). Für Vergleich, Mix'n'match und
@@ -382,14 +388,16 @@ class GndBody:
 
 
 def parse_body(node: dict, subj_types: dict[str, set[str]], subj_labels: dict[str, str],
-               places: dict[str, Place]) -> GndBody | None:
-    """Knoten → GndBody, falls Körperschaft (Typfilter) UND Museum/Bibliothek/Archiv; sonst None."""
+               places: dict[str, Place], require_type: bool = True) -> GndBody | None:
+    """Knoten → GndBody, falls Körperschaft (Typfilter) UND einer der Wurzeltypen (Standard
+    Museum/Bibliothek/Archiv); sonst None. require_type=False: auch ohne Wurzeltyp (gezielt
+    angeforderte Sätze, siehe read_bodies(keep=…))."""
     kinds = [_short(t) for t in node.get("@type", []) if isinstance(t, str)]
     if not is_corporate(kinds):
         return None
     broader = [_gnd(b) for b in _ids(node, GNDO + "broaderTermInstantial")]
     types = sorted({t for b in broader for t in subj_types.get(b, ())})
-    if not types:
+    if not types and require_type:
         return None
     gnd = normalize_gnd((_vals(node, GNDO + "gndIdentifier") or [""])[0]) or _gnd(node["@id"])
     same = _ids(node, SAMEAS)
@@ -402,7 +410,7 @@ def parse_body(node: dict, subj_types: dict[str, set[str]], subj_labels: dict[st
         + _vals(node, GNDO + "abbreviatedNameForTheCorporateBody"),
         kinds=kinds,
         types=types,
-        broader=[subj_labels.get(b, b) for b in broader if b in subj_types],
+        broader=[subj_labels.get(b, b) for b in broader if b in subj_types or not require_type],
         country=country_of(areas),
         areas=areas,
         places=pl,
@@ -415,6 +423,8 @@ def parse_body(node: dict, subj_types: dict[str, set[str]], subj_labels: dict[st
         superior=[{"gnd": _gnd(u)} for u in _ids(node, GNDO + "hierarchicalSuperiorOfTheCorporateBody")],
         old_ids=sorted({g for u in _vals(node, DEPRECATED) if (g := normalize_gnd(u))} - {gnd}),
         predecessors=[_gnd(u) for u in _ids(node, GNDO + "precedingCorporateBody")],
+        successors=[_gnd(u) for u in _ids(node, GNDO + "succeedingCorporateBody")],
+        history=" | ".join(_vals(node, GNDO + "biographicalOrHistoricalInformation")),
         **parse_period(_vals(node, GNDO + "dateOfEstablishment"), _vals(node, GNDO + "dateOfTermination"),
                        _vals(node, GNDO + "dateOfEstablishmentAndTermination")),
     )
@@ -427,14 +437,22 @@ def sibling_dump(path: Path, kind: str) -> Path:
     return hits[-1]
 
 
-def read_bodies(path: Path, stats: Counter) -> Iterator[GndBody]:
-    """Liest Körperschafts-, Sachbegriff- und Geografikum-Dump; liefert Museen/Bibliotheken/Archive."""
+def read_bodies(path: Path, stats: Counter, root_names: dict[str, str] | None = None,
+                keep: set[str] | None = None) -> Iterator[GndBody]:
+    """Liest Körperschafts-, Sachbegriff- und Geografikum-Dump; liefert die Körperschaften unter den
+    Wurzelbegriffen (Standard Museum/Bibliothek/Archiv) und zusätzlich die GND-IDs in `keep`
+    (ohne Typprüfung, aber mit Körperschafts-Typfilter)."""
+    keep = keep or set()
     subj_labels, parents = load_subjects(sibling_dump(path, "sachbegriff"), stats)
-    roots, subj_types = subject_types(subj_labels, parents)
+    roots, subj_types = subject_types(subj_labels, parents, root_names)
     stats.update({f"wurzel_{t}={g}": 1 for t, g in roots.items()})
     places = load_places(sibling_dump(path, "geografikum"), stats)
     names: dict[str, str] = {}
-    successors: dict[str, set[str]] = defaultdict(set)  # Vorgänger → Nachfolger (über ALLE Körperschaften)
+    variants: dict[str, list[str]] = {}  # nur für Sätze mit Vorgänger/Nachfolger (Namensprüfung der Nachbarn)
+    # Kanten über ALLE Körperschaften, aus beiden Richtungen (die GND trägt sie nicht immer doppelt:
+    # Dump 13.10.2026, Kanten mit Museum/Bibliothek/Archiv: 4.064 doppelt, 394 nur „Vorgänger“, 407 nur „Nachfolger“)
+    successors: dict[str, set[str]] = defaultdict(set)
+    predecessors: dict[str, set[str]] = defaultdict(set)
     bodies: list[GndBody] = []
     t0 = time.time()
     for node in iter_nodes(path, stats):
@@ -444,9 +462,17 @@ def read_bodies(path: Path, stats: Counter) -> Iterator[GndBody]:
         try:
             gid = _gnd(node["@id"])
             names[gid] = (_vals(node, GNDO + "preferredNameForTheCorporateBody") or [""])[0]
-            for u in _ids(node, GNDO + "precedingCorporateBody"):
-                successors[_gnd(u)].add(gid)
-            body = parse_body(node, subj_types, subj_labels, places)
+            pre = [_gnd(u) for u in _ids(node, GNDO + "precedingCorporateBody")]
+            suc = [_gnd(u) for u in _ids(node, GNDO + "succeedingCorporateBody")]
+            for u in pre:
+                successors[u].add(gid)
+                predecessors[gid].add(u)
+            for u in suc:
+                predecessors[u].add(gid)
+                successors[gid].add(u)
+            if pre or suc:
+                variants[gid] = _vals(node, GNDO + "variantNameForTheCorporateBody")
+            body = parse_body(node, subj_types, subj_labels, places, require_type=gid not in keep)
         except Exception as exc:  # defekter Satz: zählen, loggen, weiter
             stats["defekt_datensatz"] += 1
             log.warning("GND-Satz %s nicht auswertbar: %s", node.get("@id"), exc)
@@ -462,10 +488,13 @@ def read_bodies(path: Path, stats: Counter) -> Iterator[GndBody]:
     for b in bodies:  # Namen übergeordneter Körperschaften (können später im Dump stehen)
         for s in b.superior:
             s["name"] = names.get(s["gnd"], "")
-        # Nachfolger: Die GND kennt nur „Vorgänger“; ein Ende mit Nachfolgesatz ist meist eine
-        # Umbenennung/Umbildung, keine Auflösung.
-        b.successors = sorted(successors.get(b.gnd, ()))
+        # Ein Ende mit Nachfolgesatz ist meist eine Umbenennung/Umbildung, keine Auflösung.
+        b.predecessors = sorted(predecessors.get(b.gnd, set()) | set(b.predecessors))
+        b.successors = sorted(successors.get(b.gnd, set()) | set(b.successors))
         b.historical = b.closed and not b.successors
+        b.neighbors = {n: {"name": _nfc(names.get(n, "")), "names": _nfc(variants.get(n, [])),
+                           "preds": len(predecessors.get(n, ())), "succs": len(successors.get(n, ()))}
+                       for n in (*b.predecessors, *b.successors)}
         stats["abgeschlossen"] += b.closed
         stats["historisch"] += b.historical
     yield from bodies
@@ -475,13 +504,14 @@ def read_bodies(path: Path, stats: Counter) -> Iterator[GndBody]:
 TABLE_COLUMNS = [f for f in GndBody.__dataclass_fields__]
 JSON_COLUMNS = {"variants", "kinds", "types", "broader", "areas", "places", "homepages", "wikidata", "viaf",
                 "isni", "superior", "old_ids", "start_year", "end_year", "closed", "predecessors", "successors",
-                "historical"}
+                "historical", "neighbors"}
 # Bei geänderten Spalten wird die Tabelle beim nächsten Lauf neu gebaut
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 
-def build_table(dump: Path, db: Path) -> dict:
-    """Dump → SQLite (Tabelle body + meta). Liefert die Zähler."""
+def build_table(dump: Path, db: Path, root_names: dict[str, str] | None = None, keep: set[str] | None = None,
+                extra_meta: dict | None = None) -> dict:
+    """Dump → SQLite (Tabelle body + meta). Liefert die Zähler. root_names/keep: siehe read_bodies."""
     stats: Counter = Counter()
     db.parent.mkdir(parents=True, exist_ok=True)
     tmp = db.with_suffix(".tmp")
@@ -491,14 +521,14 @@ def build_table(dump: Path, db: Path) -> dict:
     con.execute(f"CREATE TABLE body ({cols})")
     con.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
     rows = []
-    for b in read_bodies(dump, stats):
+    for b in read_bodies(dump, stats, root_names, keep):
         d = b.to_dict()
         rows.append([json.dumps(d[c], ensure_ascii=False) if c in JSON_COLUMNS else d[c] for c in TABLE_COLUMNS])
     con.executemany(f"INSERT OR REPLACE INTO body VALUES ({', '.join('?' * len(TABLE_COLUMNS))})", rows)
     stats["einrichtungen"] = len(rows)
     meta = {"dump": dump.name, "dump_mtime": str(dump.stat().st_mtime), "built": time.strftime("%Y-%m-%d %H:%M"),
             "schema": SCHEMA_VERSION,
-            "stats": json.dumps(dict(stats), ensure_ascii=False)}
+            "stats": json.dumps(dict(stats), ensure_ascii=False), **(extra_meta or {})}
     con.executemany("INSERT INTO meta VALUES (?, ?)", meta.items())
     con.commit()
     con.close()
