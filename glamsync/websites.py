@@ -53,9 +53,9 @@ EXTERN = "extern"
 # Rangfolge bei Gleichstand: Übereinstimmung mit vorhandenen P856 in der Erkundung (28.11.2026)
 SOURCE_ORDER = ("europeana", "isil", "isil_ch", "mure", "gnd", "ddb")
 SOURCE_NAMES = {"europeana": "Europeana", "isil": "ISIL-Register", "isil_ch": "ISIL-Verzeichnis CH",
-                "mure": "Museen in Österreich", "gnd": "GND", "ddb": "DDB"}
+                "mure": "Museen in Österreich", "gnd": "GND", "ddb": "DDB", "ror": "ROR"}
 # Fundstelle S248; ohne eigenes Item S854 auf den Eintrag
-REF_ITEMS = {"isil": "Q28657655", "gnd": "Q36578", "europeana": "Q234110", "ddb": "Q621630"}
+REF_ITEMS = {"isil": "Q28657655", "gnd": "Q36578", "europeana": "Q234110", "ddb": "Q621630", "ror": "Q110235640"}
 
 # P407 nur für Sprachen des Landes (sonst oft eine falsche Vorlage, z. B. lang="en-US")
 LANG_QID = {"de": "Q188", "fr": "Q150", "it": "Q652", "rm": "Q13199", "en": "Q1860"}
@@ -427,6 +427,28 @@ def resolve_collisions(proposals: list[Proposal]) -> int:
                 p.status, p.note = GETEILT, f"Vorschlag {p.value} auch für {others}" + (f"; {p.note}" if p.note else "")
                 n += 1
     return n
+
+
+def propose(client, wd, infos: list[ItemInfo], country: str) -> list[Proposal]:
+    """Linkprüfung, Abgleich mit vorhandenen P856 in Wikidata und Einstufung je Item (ohne Dateien)."""
+    from .orgs import website_variants
+    from .sources import linkcheck
+
+    urls = {s.url.strip() for i in infos for s in i.sources if not url_problem(s.url)}
+    checks = linkcheck.check_urls(urls, use_cache=client.use_cache)
+    variants: set[str] = set()
+    for u in set(urls) | {proposed_value(c.url, c.final) for c in checks.values() if c.final}:
+        variants |= website_variants(u)[0]
+    owners: dict[str, set[str]] = defaultdict(set)
+    for iri, qs in (wd.by_website(variants).items() if variants else []):
+        owners[norm_url(iri)] |= set(qs)
+    shared: dict[str, set[str]] = defaultdict(set)
+    for i in infos:
+        for s in i.sources:
+            shared[norm_url(s.url)].add(i.qid)
+    out = [classify_item(i, checks, owners, shared, country) for i in infos]
+    resolve_collisions(out)
+    return out
 
 
 # --- QuickStatements ---------------------------------------------------------------------

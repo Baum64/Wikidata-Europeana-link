@@ -1,4 +1,4 @@
-"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry (isil, mure, gnd, iccu, ape),export-mnm,labels,descriptions,enrich,gnd-daten,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations,tuerkei,scientists} …"""
+"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry (isil, mure, gnd, iccu, ape),export-mnm,labels,descriptions,enrich,gnd-daten,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations,tuerkei,forschung,ror,scientists} …"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import logging
 import re
 import sys
 
-from . import descriptions, export, pipeline
+from . import descriptions, export, pipeline, ror
 from .http import CachedClient
 from .normalize import PROPERTIES
 
@@ -22,8 +22,9 @@ def main(argv: list[str] | None = None) -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     f = sub.add_parser("fetch", help="Daten einer Quelle abrufen und unter data/ speichern")
-    f.add_argument("--source", required=True, choices=["europeana", "ddb", "wikidata", "gnd"],
-                   help="gnd = lokale Tabelle aus dem GND-Dump erzeugen (GND_DUMP_PATH)")
+    f.add_argument("--source", required=True, choices=["europeana", "ddb", "wikidata", "gnd", "ror"],
+                   help="gnd = lokale Tabelle aus dem GND-Dump erzeugen (GND_DUMP_PATH); "
+                        "ror = neuesten ROR-Dump von Zenodo laden, falls neuer als der lokale")
     f.add_argument("--country", default="Q183")
     f.add_argument("--types", default="museum,library,archive")
     f.add_argument("--subclasses", action=argparse.BooleanOptionalAction, default=True, help=SUB_HELP)
@@ -143,6 +144,17 @@ def main(argv: list[str] | None = None) -> None:
     og.add_argument("--no-candidates", action="store_true",
                     help="nur Stufe 1 (sameAs); keine Kandidatensuche über Website/GND/VIAF/ISNI")
 
+    fo = sub.add_parser("forschung", help="Universitäten und Forschungsinstitute (DE/AT/CH): P571/P576, ROR, "
+                                          "Labels, Beschreibungen, Website, Sitz – nur Dateien")
+    fo.add_argument("--country", default="Q183", help="Q183 (DE inkl. DDR), Q40 (AT), Q39 (CH)")
+    fo.add_argument("--gnd-suche", action="store_true",
+                    help="nur P227-Vorschläge für Items ohne GND (Länder kommagetrennt, ein Durchgang durch den Dump)")
+    ro = sub.add_parser("ror", help="ROR-Dump ↔ Wikidata: P6782, ISNI, Funder-ID, GRID, Website, Gründung, "
+                                    "übergeordnet, Nachfolger – nur Dateien")
+    ro.add_argument("--country", default="Q183,Q40,Q39",
+                    help="Land-QID oder Liste (Standard DE, AT, CH; DE inkl. DDR)")
+    ro.add_argument("--felder", default=",".join(ror.FIELDS),
+                    help="Auswahl aus " + ",".join(ror.FIELDS) + " (P1366 schließt P1365 ein)")
     tk = sub.add_parser("tuerkei", help="Museen, Bibliotheken, Archive in der Türkei: Lmul, Dde; für Museen "
                                         "auch P137 (Liste der Privatmuseen), P6375 (muze.gov.tr)")
     tk.add_argument("--teile", default="lmul,dde,p137,p6375", help="Auswahl aus lmul, dde, p137, p6375")
@@ -167,6 +179,10 @@ def main(argv: list[str] | None = None) -> None:
             st = pipeline.gnd_table(args.rebuild)
             print(f"GND-Tabelle: {st.get('einrichtungen', 0)} Museen/Bibliotheken/Archive "
                   f"aus {st.get('datensaetze', 0)} Datensätzen, defekt: {st.get('defekt_knoten', 0)}")
+            return
+        if args.source == "ror":
+            path, new = ror.fetch_dump(client)
+            print(("Neu geladen: " if new else "Schon aktuell: ") + str(path))
             return
         if args.source == "europeana":
             n = len(pipeline.fetch_europeana(client))
@@ -290,6 +306,24 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Fertig. Siehe out/{s['date']}/{s['date']}_P7704_organisationen.md")
         for name in s["files"]:
             print(export.shown(name))
+    elif args.cmd == "forschung":
+        from . import research
+        if args.gnd_suche:
+            for c, r in research.gnd_search(client, args.country.split(",")).items():
+                print(f"{c}: {r['ohne_gnd']} Items ohne GND; " + ", ".join(f"{k} {v}" for k, v in r["status"].items()))
+            return 0
+        s = research.run(client, args.country)
+        print(f"Pool {s['pool']} Items; Lücken: " + ", ".join(f"{k} {v}" for k, v in s["gaps"].items()))
+        for name, n in s["files"]:
+            print(f"  {name}: {n}")
+    elif args.cmd == "ror":
+        fields = tuple(x.strip() for x in args.felder.split(",") if x.strip())
+        for c in [x.strip() for x in args.country.split(",") if x.strip()]:
+            s = ror.run(client, c, fields)
+            print(f"{c}: Pool {s['pool']} Items, {s['mit_ror']} mit ROR-ID; siehe out/{s['date']}/"
+                  f"{s['date']}_ror_{c}.md")
+            for name in s["files"]:
+                print(f"  {name}")
     elif args.cmd == "tuerkei":
         from . import turkey
 

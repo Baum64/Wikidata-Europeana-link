@@ -38,7 +38,7 @@ def register(sub) -> None:
                                          "QuickStatements zur Prüfung schreiben (Trockenlauf, Schritt 3–4)")
     au.add_argument("--kohorte", default="material")
     au.add_argument("--datei", default="", help="Faktendatei (Standard: neueste data/scientists/aussagen_<kohorte>_*.yaml)")
-    qu = ss.add_parser("quellen", help="Freigegebene Fachquellen (ÖBL, BSČZ, GEPRIS-Zenodo) für die shortlist-tauglichen "
+    qu = ss.add_parser("quellen", help="Freigegebene Fachquellen (ÖBL, BSČZ, GEPRIS-Zenodo, Sächsische Biografie) für die shortlist-tauglichen "
                                        "Personen lesen, Faktendatei schreiben und wie `aussagen` einordnen")
     qu.add_argument("--kohorte", default="material")
     qu.add_argument("--quelle", default="oebl,bscz,gepris", help="Auswahl, kommagetrennt")
@@ -47,6 +47,9 @@ def register(sub) -> None:
                                               "Bestand, Zuordnung über die GND, Zeitraum aus der GND-Kette")
     ins.add_argument("--kohorte", default="material")
     ins.add_argument("--neu-bauen", action="store_true", help="GND-Tabelle der Forschungseinrichtungen neu bauen")
+    np_ = ss.add_parser("neue-personen", help="Entwürfe (auskommentiert) für GND-Personen mit Pilotberuf ohne Item, "
+                                              "nach Dublettenprüfung über GND, VIAF und Namen")
+    np_.add_argument("--kohorte", default="material")
     ve = ss.add_parser("verify", help="Nach dem Einspielen: QS-Dateien live gegen Wikidata prüfen "
                                       "(mit GLAMSYNC_WIKIDATA_CACHE_HOURS=0)")
     ve.add_argument("--kohorte", default="material")
@@ -66,6 +69,8 @@ def run(args, client: CachedClient) -> int:
         return cmd_sources(client, args.kohorte, args.quelle.split(","), args.limit)
     if args.scmd == "institutionen":
         return cmd_institutions(client, args.kohorte, args.neu_bauen)
+    if args.scmd == "neue-personen":
+        return cmd_new_persons(client, args.kohorte)
     if args.scmd == "verify":
         return cmd_verify(client, args.kohorte, args.datum.split(","))
     return 2
@@ -451,7 +456,8 @@ def cmd_sources(client: CachedClient, key: str, which: list[str], limit: int) ->
         conf = quellen.SOURCES[src]
         stats[f"{src}:personen"] = len(sel)
         for q, ident in sel:
-            skey = f"{src}_{q}"
+            # zwei Kennungen derselben Quelle an einem Item: je Kennung eine eigene Fundstelle
+            skey = f"{src}_{q}" if f"{src}_{q}" not in fq["quellen"] else f"{src}_{q}_{ident}"
             entry = {"s248": conf["s248"], "kennung": [conf["prop"], ident], "lizenz": conf["lizenz"]}
             if src == "gepris":
                 fq["quellen"][skey] = entry
@@ -471,7 +477,8 @@ def cmd_sources(client: CachedClient, key: str, which: list[str], limit: int) ->
                     stats[f"{src}:nicht_lesbar"] += 1
                     continue
                 text = pages.html_text(page["html"])
-                ld = quellen.oebl_header(text) if src == "oebl" else quellen.bscz_fields(text)
+                parse = {"oebl": quellen.oebl_header, "bscz": quellen.bscz_fields, "saebi": quellen.saebi_fields}
+                ld = parse[src](text)
                 if ld is None:
                     stats[f"{src}:ohne_lebensdaten"] += 1
                     continue
@@ -481,11 +488,14 @@ def cmd_sources(client: CachedClient, key: str, which: list[str], limit: int) ->
             if facts:
                 person(q)["aussagen"].extend(facts)
     date = export.today()
-    out = config.PROJECT_ROOT / "data" / "scientists" / f"quellen_{key}_{date}.yaml"
+    # Teilläufe ohne GEPRIS dürfen die Faktendatei nicht ersetzen, aus der `institutionen` die Personen liest
+    name, tag = (f"quellen_{key}", "_quellen") if "gepris" in which else (f"fachquelle_{key}_{'_'.join(which)}",
+                                                                          f"_{'_'.join(which)}")
+    out = config.PROJECT_ROOT / "data" / "scientists" / f"{name}_{date}.yaml"
     out.write_text(yaml.safe_dump(fq, allow_unicode=True, sort_keys=False, width=200), encoding="utf-8")
     print("Quellen: " + ", ".join(f"{k} {v}" for k, v in sorted(stats.items())))
     print(f"Faktendatei data/scientists/{out.name} (lokal)")
-    return cmd_statements(client, key, str(out), tag="_quellen")
+    return cmd_statements(client, key, str(out), tag=tag)
 
 
 # --- institutionen (Schritt 5) ---------------------------------------------------------------------
@@ -515,8 +525,8 @@ def cmd_institutions(client: CachedClient, key: str, rebuild: bool = False) -> i
     # GEPRIS-Personen; Personen mit Identitätskonflikt bleiben draußen
     conflict = {q for q, p in qdata["personen"].items()
                 if any("Identität" in (a.get("hinweis") or "") for a in p.get("aussagen") or [])}
-    pid_person = {v["kennung"][1]: k.split("_", 1)[1] for k, v in qdata["quellen"].items()
-                  if k.startswith("gepris_") and k.split("_", 1)[1] not in conflict}
+    pid_person = {v["kennung"][1]: k.split("_")[1] for k, v in qdata["quellen"].items()
+                  if k.startswith("gepris_") and k.split("_")[1] not in conflict}
     unresolved = I.gepris_unresolved(GEPRIS_DIR, pid_person)
 
     # 1. Wikidata: Items der Verknüpfungen, Items mit der GND der GEPRIS-Einrichtungen, GEPRIS-Nachfolger
@@ -594,7 +604,10 @@ def cmd_institutions(client: CachedClient, key: str, rebuild: bool = False) -> i
     # KWI: übergeordnete Organisation KWG am Item oder GEPRIS-Einrichtungstyp „Kaiser-Wilhelm-Institute“
     kwi_items = {q for q in inst_items if I.KWG in D.values((full.get(q) or {}).get("claims", {}), "P749")} | \
                 {res[eid][1] for eid, inst in unresolved.items() if inst.typ == I.KWI and res[eid][1]}
-    dprops = I.hold_kwi(dprops, kwi_items)
+    # Nachfolger eines KWI: Items mit der GND eines Folgesatzes
+    kwi_successors = {q for k in kwi_items for g in D.values((full.get(k) or {}).get("claims", {}), "P227")
+                      if g in by_gnd for n in by_gnd[g].successors for q in holders_all.get(n, [])}
+    dprops = I.hold_kwi(dprops, kwi_items, kwi_successors)
 
     # Kaiser-Wilhelm-Institute, Modell A: Kette P1365/P1366, CREATE-Entwürfe, Handliste
     kwi_gnds = {i.gnd for i in unresolved.values() if i.typ == I.KWI and i.gnd} | \
@@ -796,4 +809,113 @@ def cmd_verify(client: CachedClient, key: str, days: list[str]) -> int:
     print(f"Befehle {len(rows)}: direkt " + ", ".join(f"{k} {v}" for k, v in tot.most_common()))
     print(export.shown(out.name))
     print(export.shown(md.name))
+    return 0
+
+
+# --- neue-personen -------------------------------------------------------------------------------------
+NEW_COLS = ["gnd", "name", "geburt", "tod", "status", "items", "hinweis"]
+
+
+def cmd_new_persons(client: CachedClient, key: str) -> int:
+    import csv
+
+    from . import newitems as N
+
+    gpath = longlist.latest("gnd_personen_pilot_*.json")
+    listed = sorted(config.PROJECT_ROOT.glob(f"out/*/*_naturwissenschaft_{key}_fehlende_items.csv"))
+    if not gpath or not listed:
+        print("GND-Auszug oder …_fehlende_items.csv fehlt (erst `scientists longlist`).", file=sys.stderr)
+        return 1
+    with listed[-1].open(encoding="utf-8-sig", newline="") as fh:
+        wanted = [r["gnd"] for r in csv.DictReader(fh, delimiter=";")]
+    by_id, _ = longlist.load_gnd(gpath)
+    recs = [by_id[g] for g in wanted if g in by_id]
+    mapping = profile.cohort(profile.load(), key).gnd_occupations
+    wd = Wikidata(client, patient=True)
+
+    p227 = wd.lookup("P227", [r["gnd"] for r in recs])
+    p214 = wd.lookup("P214", [v for r in recs for v in r.get("viaf") or []])
+    hits = wd.label_hits({n for r in recs for n in N.search_names(r)}, ["de", "en", "mul"])
+    ents = entities.fetch(client, {q for qs in hits.values() for q in qs})
+
+    # Berufe: Profiltabelle, sonst Item mit der GND des Berufsbegriffs; Orte: Item mit der GND und Koordinate
+    jobs = sorted({g for r in recs for g in r.get("professions") or []})
+    places = sorted({N.gnd_ref(v) for r in recs for k in ("placeOfBirth", "placeOfDeath", "placeOfActivity")
+                     for v in r.get(k) or []})
+    others = sorted({N.gnd_ref(v) for r in recs for k in ("affiliation", "fieldOfStudy") for v in r.get(k) or []})
+    held = wd.lookup("P227", jobs + places + others)
+    ref_ents = entities.fetch(client, {q for qs in held.values() for q in qs} | {v["p106"] for v in mapping.values()})
+    job_item = {g: v["p106"] for g, v in mapping.items()}
+    for g in jobs:
+        qs = [q for q in held.get(g, []) if N.OCCUPATION_CLASSES & set(entities.values(ref_ents[q], "P31"))]
+        if g not in job_item and len(qs) == 1:
+            job_item[g] = qs[0]
+    place_item = {}
+    for g in places:
+        qs = [q for q in held.get(g, []) if entities.values(ref_ents[q], "P625")]
+        if len(qs) == 1:
+            place_item[g] = qs[0]
+    link_item = {g: held[g][0] for g in others
+                 if len(held.get(g, [])) == 1 and "Q5" not in entities.values(ref_ents[held[g][0]], "P31")}
+    date = export.today()
+    drafts, assign, rows, stats = [], [], [], Counter()
+    pilot = {v["p106"] for v in mapping.values()}
+    # Bezeichnung wie in der GND (nicht das Wikidata-Label: „Materialwissenschaft“ ist ein Anachronismus)
+    names_f = {v["p106"]: v["name"] for v in mapping.values() if v["name"].endswith("in")}
+    names_m = {v["p106"]: v["name"] for v in mapping.values() if not v["name"].endswith("in")}
+
+    def describe(q: str) -> str:
+        e = ents.get(q) or ref_ents.get(q) or entities.fetch(client, [q])[q]
+        text = (e.get("descriptions") or {}).get("de") or (e.get("descriptions") or {}).get("en") or "ohne Beschreibung"
+        return f"{q} ({text[:80]}{', hat GND' if entities.values(e, 'P227') else ''})"
+
+    for r in recs:
+        name = N.natural_name(r["preferredNameForThePerson"][0])
+        born, died = (N.life_date(r, k)[0] for k in ("dateOfBirth", "dateOfDeath"))
+        status, items = N.duplicate(r, p227, p214, hits, ents)
+        note = ""
+        if not status and (note := N.is_thin(r)):
+            status = N.DUENN
+        if not status:
+            occ = []
+            for q in dict.fromkeys(job_item[g] for g in r.get("professions") or [] if g in job_item):
+                lab = (ref_ents.get(q) or {}).get("labels") or entities.fetch(client, [q])[q].get("labels", {})
+                occ.append({"qid": q, "de": names_m.get(q) or lab.get("de"), "de_f": names_f.get(q),
+                            "en": lab.get("en"), "pilot": q in pilot})
+            d = N.build(r, occ, place_item, date, link_item)
+            info = [f"GND-Angabe: {x[:160]}" for x in r.get("biographicalOrHistoricalInformation") or []]
+            info += [f"{prop}: {link_item[g]} {(ref_ents[link_item[g]].get('labels') or {}).get('de', '')}"
+                     for prop, key_ in (("P1416", "affiliation"), ("P101", "fieldOfStudy"))
+                     for g in map(N.gnd_ref, r.get(key_) or []) if g in link_item]
+            info += [f"P937: {place_item[g]} {(ref_ents[place_item[g]].get('labels') or {}).get('de', '')}"
+                     for g in map(N.gnd_ref, r.get("placeOfActivity") or []) if g in place_item]
+            hint = [f"## {name} – https://d-nb.info/gnd/{r['gnd']} – vor dem Anlegen Identität und Relevanz prüfen"]
+            if items:
+                info.append("Namensgleich ohne Geburtsdatum, vorher ausschließen: " + "; ".join(map(describe, items)))
+            drafts.append(hint + [f"## {x}" for x in info + d.notes] + d.lines)
+            status, note = N.NEU, "; ".join(d.notes)
+        elif status in (N.VIAF_TREFFER, N.DUBLETTE):
+            why = "dieselbe VIAF-Kennung" if status == N.VIAF_TREFFER else "gleicher Name, passendes Geburtsjahr"
+            for q in items:
+                assign.append([f"## {name}, geb. {born.text()} (GND {r['gnd']}): {describe(q)} – {why} – Person prüfen",
+                               f'#{q}\tP227\t"{r["gnd"]}"\tS813\t+{date}T00:00:00Z/11'])
+        stats[status] += 1
+        rows.append({"gnd": r["gnd"], "name": name, "geburt": born.text(), "tod": died.text(), "status": status,
+                     "items": " ".join(items), "hinweis": note})
+
+    written = []
+    for groups, prop, art in ((drafts, "P31", "neue_items_pruefen"), (assign, "P227", "zuordnen_pruefen")):
+        stem = export.qs_stem(date, prop, "naturwissenschaft", key, "personen", art)
+        for i in range(0, len(groups), 50):          # höchstens 50 CREATE je Datei
+            path = export.day_dir(date) / f"{stem}_part{i // 50 + 1:02d}.txt"
+            path.write_text("\n".join(x for g in groups[i:i + 50] for x in g) + "\n", encoding="utf-8")
+            written.append(path)
+    table = export.out_path(date, f"naturwissenschaft_{key}_personen_ohne_item", ".csv")
+    with table.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=NEW_COLS, delimiter=";")
+        w.writeheader()
+        w.writerows(rows)
+    print("GND-Personen der Liste „ohne Item“: " + ", ".join(f"{k} {v}" for k, v in stats.most_common()))
+    for path in written + [table]:
+        print(path.relative_to(config.PROJECT_ROOT))
     return 0

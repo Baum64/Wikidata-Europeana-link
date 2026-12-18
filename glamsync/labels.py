@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from . import export
 from .descriptions import TYPE_WORDS
 from .lang import _non_latin
 from .orgs import Org, name_check, norm_name
@@ -66,7 +67,7 @@ def _base(lang: str) -> str:
 
 
 def _term_ok(v: str) -> bool:
-    return bool(v) and len(v) <= TERM_MAX and not any(c in v for c in '"\t\n\r')
+    return bool(v) and len(v) <= TERM_MAX and export.qs_safe(v)
 
 
 _INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u2028-\u202e\u2060\ufeff]")

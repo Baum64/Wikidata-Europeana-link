@@ -462,3 +462,12 @@ def test_bulgarian_and_czech_classes():
     assert type_word(["Q7075", "Q1638962"], classes, "Читалище")[0] == "Tschitalischte"
     assert type_word(["Q53131316"], classes, "SOkA Kolín")[0] == "Bezirksarchiv"
     assert former_form("Tschitalischte") == "ehemaliges Tschitalischte"
+
+
+def test_narrowable_keeps_state_in_tail():
+    from glamsync.descriptions import narrowable
+    assert narrowable("Bibliothek in Tauberbischofsheim, Baden-Württemberg, Deutschland") == \
+        ("Bibliothek", " in Tauberbischofsheim, Baden-Württemberg, Deutschland")
+    assert narrowable("Bibliothek in Dresden (Sachsen)") == ("Bibliothek", " in Dresden (Sachsen)")
+    assert narrowable("Öffentliche Bibliothek in Graz, Österreich", "Q40") == \
+        ("öffentliche Bibliothek", " in Graz, Österreich")

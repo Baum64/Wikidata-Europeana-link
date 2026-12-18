@@ -52,16 +52,21 @@ KWI_OPEN = ("Kaiser-Wilhelm-Institut, Modell A (Entscheidung 08.12.): Nachfolger
             "keine Nachfolger-GND am KWI-Item – Verknüpfung über P1365/P1366")
 
 
-def hold_kwi(props: list, kwi_items: set[str]) -> list:
+def hold_kwi(props: list, kwi_items: set[str], successor_items: set[str] = frozenset()) -> list:
     """Modell A: Vorschläge an KWI-Items, die KWI und Nachfolger als eine Organisation behandeln
     (Nachfolger-GND am KWI-Item, P1365/P1366 aus gnddates), nur als Bericht – die Kette liefert
-    kwi_model_a. P580/P582 an der eigenen P227 und Gründung/Auflösung des KWI bleiben."""
+    kwi_model_a. P580/P582 an der eigenen P227 und Gründung/Auflösung des KWI bleiben.
+    Löschvorschläge für P571/P576 an KWI- und Nachfolger-Items entfallen: Ende des KWI und Beginn des
+    Nachfolgers sind nach Modell A echte Daten, keine Umbenennungsjahre."""
     from .. import gnddates as D
 
     for x in props:
-        if x.qid in kwi_items and x.action == D.PRUEFEN and x.prop in ("P227", "P1365", "P1366", "P807"):
+        deletion = x.action in (D.LOESCHEN, D.LOESCHEN_PRUEFEN) and x.qid in kwi_items | set(successor_items)
+        merge = x.qid in kwi_items and x.action == D.PRUEFEN and x.prop in ("P227", "P1365", "P1366", "P807")
+        if deletion or merge:
             x.action, x.note = D.BERICHT, f"{KWI_OPEN}; {x.note}"
     return props
+
 
 # Status der Zuordnung einer GEPRIS-Einrichtung ohne Item
 UEBER_GND = "identisch"  # GND → genau ein Item, Name passt, Zeitraum passt
@@ -388,33 +393,9 @@ def kwi_model_a(kwi_gnds: set[str], by_gnd: dict, holders: dict[str, list[str]],
 # --- ROR (P6782), Dump von Zenodo (CC0), Freigabe 08.12.2026 -----------------------------------------
 # Zuordnung nur über die Wikidata-Kennung im ROR-Satz (external_ids.wikidata). Diese Verweise hat ROR teils
 # aus Wikidata übernommen (Lehre 1): Sie ordnen zu, belegen aber keine anderen Aussagen.
-ROR_ITEM = "Q110235640"  # Research Organisation Registry (P9073 an P6782)
-ROR_DIR = DATA / "quellen" / "ror"
-ROR_PREFIX = "https://ror.org/"
-
-
-def ror_dump() -> Path | None:
-    hits = sorted(ROR_DIR.glob("*/v*-ror-data.json"))
-    return hits[-1] if hits else None
-
-
-def ror_index(dump: Path) -> dict[str, dict]:
-    """ROR-ID → {status, established, wikidata, name}; als kleine JSON-Datei neben dem Dump zwischengespeichert."""
-    import json
-
-    idx_path = dump.with_name(dump.stem + "_index.json")
-    if idx_path.is_file() and idx_path.stat().st_mtime >= dump.stat().st_mtime:
-        return json.loads(idx_path.read_text(encoding="utf-8"))
-    out = {}
-    for r in json.loads(dump.read_text(encoding="utf-8")):
-        rid = r["id"].removeprefix(ROR_PREFIX)
-        wd = [q for e in r.get("external_ids") or [] if e.get("type") == "wikidata" for q in e.get("all") or []]
-        name = next((n["value"] for n in r.get("names") or [] if "ror_display" in (n.get("types") or [])), "")
-        out[rid] = {"status": r.get("status", ""), "established": r.get("established"), "wikidata": wd, "name": name,
-                    "successors": [x["id"].removeprefix(ROR_PREFIX) for x in r.get("relationships") or []
-                                   if x.get("type") == "successor"]}
-    idx_path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
-    return out
+# Dump, Index und Konstanten liegen in glamsync.ror (gemeinsam mit dem Kommando `ror`).
+from ..ror import ROR_DIR, ROR_ITEM, ROR_PREFIX, ror_dump  # noqa: E402,F401
+from ..ror import index as ror_index  # noqa: E402,F401
 
 
 def ror_check(qid: str, e: dict, index: dict[str, dict], by_qid: dict[str, list[str]],

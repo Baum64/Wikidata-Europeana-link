@@ -119,6 +119,7 @@ CODE_QIDS: dict[str, str] = {
     "Q46": "Europe",
     "Q708038": "Kaiser Wilhelm Society",  # institutions.KWG (P749 der Kaiser-Wilhelm-Institute)
     "Q104599609": "GEPRIS Historisch",
+    "Q1228663": "Sächsische Biografie",
     "Q110235640": "Research Organisation Registry",  # institutions.ROR_ITEM (S248 für P6782, laut P9073)
     **{q: n for q, n in CONSTRAINT_TYPES.items()},
 }

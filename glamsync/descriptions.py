@@ -43,6 +43,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from . import export
 from . import locations as L
 from . import typenames as N
 from .sources.registry import RegistryRecord
@@ -538,8 +539,12 @@ def narrowable(desc: str, country: str = "Q183") -> tuple[str, str]:
     sonst ("", "")."""
     land = COUNTRIES[country]
     types = "|".join(sorted(N.GENUS, key=len, reverse=True)).replace("öffentliche", "[Öö]ffentliche")
+    # Ort, ggf. mit Land/Kanton/Bundesland: „in Tauberbischofsheim, Baden-Württemberg, Deutschland“,
+    # „in Dresden (Sachsen)“ – der Rest bleibt unverändert, nur das Artwort wird genauer
+    region = "|".join(map(re.escape, (*land.states, "Berlin", "Hamburg", "Bremen", "Wien")))
     m = re.match(rf"^(?P<type>(?:ehemalige[sr]? )?(?:{types}))(?P<tail> in (?:der |den )?[A-ZÀ-ÝŒ'’‘]"
-                 rf"[^,;()0-9]{{1,50}}(?:, {land.name}| \({land.name}\))?)\.?$", " ".join(desc.split()))
+                 rf"[^,;()0-9]{{1,50}}(?:, (?:{region})| \((?:{region})\))?"
+                 rf"(?:, {land.name}| \({land.name}\))?)\.?$", " ".join(desc.split()))
     if not m or _FOREIGN_COUNTRY.match(m.group("tail")):
         return "", ""  # nur ein anderer Staat als Ort: die Beschreibung stimmt wohl nicht
     word = m.group("type").replace("Öffentliche", "öffentliche")
@@ -710,6 +715,9 @@ def description_proposals(items: dict[str, dict], places: dict[str, dict], class
             if not kept:
                 if p := _narrowed(q, items[q], classes, country):
                     out.append(p)
+                elif now[:1].isupper() and _CAPITAL_ADJ.match(now) and export.qs_safe(now):   # „Öffentliche …“ → klein
+                    new = now[0].lower() + now[1:]
+                    out.append(DescProposal(q, item_name(t["labels"]), now, new, "klein", "klein"))
                 continue  # sonst bleibt die Beschreibung
         label = t["labels"].get("de") or t["labels"].get("mul") or ""
         name = item_name(t["labels"])
@@ -796,7 +804,7 @@ def description_proposals(items: dict[str, dict], places: dict[str, dict], class
             if any(classes.get(x) and classes[x].structure and not classes[x].roots for x in p31):
                 p.notes.append("Item ist zugleich Bauwerk")
         p.new = f"{word} {locative(p.place, land)}, {land.name}"
-        if len(p.new) > TERM_MAX or any(c in p.new for c in '"\t\n\r') or p.new.casefold() == label.casefold():
+        if len(p.new) > TERM_MAX or not export.qs_safe(p.new) or p.new.casefold() == label.casefold():
             p.notes.append("Wert ungeeignet")
         p.status = "pruefen" if p.notes else p.kind
 
@@ -816,7 +824,7 @@ def _narrowed(q: str, t: dict, classes: dict[str, ClassInfo], country: str) -> D
         return None
     label = t["labels"].get("de") or t["labels"].get("mul") or ""
     p = DescProposal(q, item_name(t["labels"]), now, new + tail, "genauer", "genauer", type_qid, source)
-    if len(p.new) > TERM_MAX or '"' in p.new or p.new.casefold() == label.casefold():
+    if len(p.new) > TERM_MAX or not export.qs_safe(p.new) or p.new.casefold() == label.casefold():
         p.notes.append("Wert ungeeignet")
         p.status = "pruefen"
     return p

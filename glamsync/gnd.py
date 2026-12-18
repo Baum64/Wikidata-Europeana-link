@@ -30,6 +30,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from . import export
 from .lang import foreign_reason, prime, words_of
 from .models import WikidataItem
 from .normalize import check, gnd_checksum_ok
@@ -398,7 +399,7 @@ _ADJECTIVE = re.compile(r"^[A-ZÄÖÜ][a-zäöüß]+(e|es|er|en)$")
 
 def _term_ok(v: str) -> bool:
     """Für QuickStatements geeignet: nicht leer, ≤ 250 Zeichen, ohne Anführungszeichen/Tab/Zeilenumbruch."""
-    return bool(v) and len(v) <= TERM_MAX and not any(c in v for c in '"\t\n\r')
+    return bool(v) and len(v) <= TERM_MAX and export.qs_safe(v)
 
 
 def de_label(b: GndBody) -> str:

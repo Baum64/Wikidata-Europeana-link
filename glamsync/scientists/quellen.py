@@ -2,12 +2,14 @@
 
 Freigabe des Nutzers am 07.12.2026: ÖBL, Biografický slovník českých zemí (BSČZ), GEPRIS Historisch (nur der
 Zenodo-Datensatz, CC BY 4.0) und der Datenabzug der Deutschen Biographie. Zurückgestellt sind SBL,
-Professorenkataloge, Treccani und weitere Quellen.
+Professorenkataloge, Treccani und weitere Quellen. Am 08.12.2026 freigegeben: Sächsische Biografie
+(nur die Datenfelder neben dem Artikel).
 
 Was ohne Raten maschinell lesbar ist:
   ÖBL     Kopfzeile „* Ort, T. M. JJJJ; † Ort, T. M. JJJJ.“ → P569/P570; Orte nur als Bestätigung eines
           vorhandenen Wikidata-Werts (Lehre 2: kein Namensabgleich, der ein neues Item wählt)
   BSČZ    Felder „Datum/Místo narození/úmrtí“ → wie ÖBL
+  SäBi    Felder „geboren:/gestorben:“ → wie ÖBL
   GEPRIS  Anträge aus den Bundesarchiv-Akten: Antragsteller/in mit Wirkungsort und von GEPRIS recherchiertem
           Wikidata-Item der damaligen Einrichtung → P108 (ohne Zeitqualifikatoren; die Antragsjahre stehen im
           Hinweis). Lebensdaten, Orte, Kurztext und Geschlecht übernimmt GEPRIS aus GND und Wikidata
@@ -30,7 +32,7 @@ from pathlib import Path
 from . import dates
 from . import entities as E
 
-OEBL, BSCZ, GEPRIS = "P6194", "P9160", "P9044"
+OEBL, BSCZ, GEPRIS, SAEBI = "P6194", "P9160", "P9044", "P1710"
 SOURCES = {
     "oebl": {"s248": "Q25666", "prop": OEBL, "url": "https://www.biographien.ac.at/oebl/oebl_{}.xml",
              "lizenz": "CC BY-NC-SA 3.0 AT", "abstand": 1.0},
@@ -38,6 +40,8 @@ SOURCES = {
              "lizenz": "CC BY-NC-SA 4.0", "abstand": 5.0},
     "gepris": {"s248": "Q104599609", "prop": GEPRIS, "url": "", "lizenz": "CC BY 4.0 (Zenodo 10.5281/zenodo.14849869)",
                "abstand": 0.0},
+    "saebi": {"s248": "Q1228663", "prop": SAEBI, "url": "https://saebi.isgv.de/person/snr/{}",
+              "lizenz": "Urheberrecht ISGV, keine freie Lizenz (nur Einzelfakten)", "abstand": 5.0},
 }
 # GEPRIS: Beihilfearten, bei denen der Wirkungsort der Antragstellenden ihre Arbeitsstätte ist
 # (Druckzuschüsse: auch posthum; Stipendien: Wirkungsort der Stipendiaten → ausgeschlossen)
@@ -136,6 +140,29 @@ def bscz_fields(text: str) -> Lebensdaten | None:
     if not seen:
         return None
     out.zeile = "; ".join(f"{k}: {getattr(out, v)}" for k, v in BSCZ_FIELDS.items() if getattr(out, v))
+    return out
+
+
+# --- Sächsische Biografie -------------------------------------------------------------------------------
+SAEBI_FIELDS = {"geboren:": "geburt", "gestorben:": "tod"}
+_SAEBI_VALUE = re.compile(r"^(?P<datum>.*?)\s*(?:(?:^|\s)in\s+(?P<ort>.+))?$")
+
+
+def saebi_fields(text: str) -> Lebensdaten | None:
+    """„geboren:“ / „03.05.1912 in München“ – nur die erste Nennung je Feld (Datenspalte der Person)."""
+    lines = [x.strip() for x in text.split("\n") if x.strip()]
+    out, shown = Lebensdaten(), {}
+    for i, x in enumerate(lines[:-1]):
+        key = SAEBI_FIELDS.get(x)
+        if not key or x in shown or lines[i + 1].endswith(":"):
+            continue
+        shown[x] = lines[i + 1]
+        m = _SAEBI_VALUE.match(lines[i + 1])
+        setattr(out, f"{key}_datum", m["datum"].strip())
+        setattr(out, f"{key}_ort", (m["ort"] or "").strip())
+    if not shown:
+        return None
+    out.zeile = "; ".join(f"{k} {v}" for k, v in shown.items())
     return out
 
 

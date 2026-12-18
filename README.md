@@ -583,7 +583,7 @@ Aliassen (de/mul). Daraus entstehen QuickStatements, die nur **ergänzen**:
 |---|---|---|
 | `Lde` | kein de- und kein mul-Label | GND-Name; eine Orts-Klammer wird angehängt: „Stadtarchiv (Kelsterbach)“ → „Stadtarchiv Kelsterbach“ |
 | `Dde` | keine de-Beschreibung, GND mit Ort | „Oberbegriff in Ort“, z. B. „Heimatmuseum in Weißenhorn“, „wissenschaftliche Bibliothek in München“; sind alle GND-Sätze des Items aufgelöst: „ehemaliges …“/„ehemalige …“ |
-| `Ade` | Name ist weder Label noch schon Alias | Hauptname und Varianten der GND in Label-Form |
+| `Ade` | Name ist weder Label noch schon Alias | Hauptname und Varianten der GND in Label-Form; seit 09.12.2026 streng ausgewählt wie bei `forschung` (`research.trim_aliases`: ein Name + höchstens ein Kürzel je Item) |
 
 - **Nur passende Items:** Die GND muss an genau einem Item stehen, und das Item muss in Wikidata
   ein Museum, eine Bibliothek oder ein Archiv sein (P31/P279*). Für Menschen (Q5), andere Items und
@@ -999,8 +999,11 @@ die Beschreibung (Entscheidung 04.12.2026).
 | `<datum>_Dde_<Land>_schaerfen_partNN.txt` | vorhandene Beschreibung ist nur die Art, höchstens mit dem Staat („Museum in Österreich“, „Bibliothek“) – **überschreibt** sie; die Art bleibt (ein großes Adjektiv wird klein: „öffentliche Bibliothek“), der Ort kommt dazu |
 | `<datum>_Dde_<Land>_bundesland_partNN.txt` | vorhandene Beschreibung ist die Art mit einem Flächenland („Archiv in Bayern“, „Bibliothek in der Steiermark“; DE und AT) – **überschreibt** sie; die Gemeinde ersetzt das Land, wenn dessen Nummer zum Gemeindeschlüssel passt |
 | `<datum>_Dde_<Land>_genauer_partNN.txt` | vorhandene Beschreibung nennt mit Ort nur die Gattung oder eine Oberart („Museum in Graz, Österreich“) und es gibt einen Spezialfall – **überschreibt** sie; nur das Artwort wird ersetzt |
+| `<datum>_Dde_<Land>_klein_partNN.txt` | vorhandene Beschreibung beginnt mit großem Adjektiv („Öffentliche Bibliothek in …“) – **überschreibt** sie mit kleinem Anfang, sonst unverändert |
 | `<datum>_Dde_<Land>_pruefen_partNN.txt` | Zweifelsfälle, auskommentiert (`## ` Beschreibung, `#Q…` Befehl) |
 | `<datum>_Dde_beschreibungen_<Land>.csv` / `.md` | Bericht je Item; Zusammenfassung mit Stichproben |
+
+Bibliotheken einer Einrichtung („Landesarbeitsgericht …, Bibliothek“, „Bibliothek des Fraunhofer-Instituts …“) bekommen die Art aus dem Träger (`typenames.carrier_type`: Gerichts-, Parlaments-, Behörden-, Krankenhaus-, Museums-, Archiv-, Kloster-, Instituts-, Hochschulbibliothek); Vereine, Stiftungen, Zentren und Akademien bleiben offen. Unter `genauer` darf der Ort auch ein Bundesland oder Kanton nennen („in Dresden (Sachsen)“). Lauf nur Bibliotheken 10.12.2026 (`--types library`): DE bundesland 1.348, genauer 644, klein 43; AT genauer 53, klein 124; CH genauer 15, klein 20.
 
 Alle anderen vorhandenen Beschreibungen bleiben. „Bibliothek in Hamburg“ oder „Museum in Zürich (Schweiz)“ gelten schon als verortet; dort wird höchstens unter `genauer` das Artwort verengt.
 
@@ -1384,6 +1387,7 @@ python -m glamsync scientists props                        # Properties, QIDs, S
 python -m glamsync scientists baseline --kohorte material  # Ausgangslage der Kohorte per SPARQL
 python -m glamsync scientists longlist --kohorte material  # Longlist, Shortlist, Dossiers (danach Auswahl)
 python -m glamsync scientists aussagen --kohorte material  # Faktendatei → QuickStatements zur Prüfung
+python -m glamsync scientists neue-personen --kohorte material  # Entwürfe für GND-Personen ohne Item
 python -m glamsync scientists quellen --kohorte material   # freigegebene Fachquellen lesen → QS (--limit N = Probe)
 python -m glamsync scientists institutionen --kohorte material  # Schritt 5: Institutionen (GND-Zuordnung, Zeitraum)
 GLAMSYNC_WIKIDATA_CACHE_HOURS=0 python -m glamsync scientists verify --datum 2026-12-07,2026-12-08  # nach dem Einspielen
@@ -1742,11 +1746,141 @@ Fundstelle mit gleichem S248 und gleicher Kennung vorhanden sein; das Abrufdatum
 |---|---:|---:|---:|---:|
 | Schritt 5 (Institutionen, 08.12.) | 52 | 52 | – | – |
 | Trockenlauf (08.12.) | 47 | 47 | – | – |
-| Fachquellen (`…_quellen_…`, 07.12.) | 418 | 1 | 367 | 50 |
+| Fachquellen (`…_quellen_…`, 07.12.) | 418 | 418 | – | – |
 
-Stand: zweiter Lauf am 08.12.; der Trockenlauf ist jetzt vollständig. Die Fachquellen-Dateien sind offen.
+Stand: dritter Lauf am 08.12.: alle 517 direkten Zeilen angekommen (Institutionen 52, Trockenlauf 47,
+Fachquellen 418). Das KWI für Silikatforschung ist angelegt (Q142411364).
+
+**Zweiter Institutionen-Lauf (08.12.).** Die eingespielten Dateien liegen unter `out/2026-12-08/eingespielt/` (für
+`verify` als `--datum 2026-12-08/eingespielt` angeben). Mit dem neuen Item entstehen 3 P108 (neu), die übrigen 6 sind
+`vorhanden`. Die `gnd-daten`-Regel hätte das Ende 1947 des KWI als Umbenennungsjahr zur Löschung vorgeschlagen. Nach
+Modell A ist es ein echtes Ende. Löschvorschläge für P571/P576 an KWI- und Nachfolger-Items stehen deshalb nur im Bericht.
 
 Bericht: `…_naturwissenschaft_material_verify.csv` (Spalte `datei`, Zeile, Status, Hinweis) und `.md`.
+
+### Bilanz vorher/nachher (07.12. → 08.12.2026)
+
+Eingespielt und per `verify` bestätigt: 520 direkte Zeilen, davon 96 neue Aussagen, 380 Ergänzungen (vor allem
+Fundstellen an vorhandenen Aussagen) und 44 Zeitangaben an GND-Nummern. Dazu kommt ein neues Item (Q142411364).
+Die Kohorte hat unverändert 2.752 Personen (`scientists baseline`, Messung vor dem Import der letzten 3 Zeilen möglich).
+
+| Angabe | 07.12. | 08.12. | Personen neu mit Angabe (davon aus diesen Dateien) |
+|---|---:|---:|---:|
+| P108 Arbeitgeber | 1.375 (50,0 %) | 1.391 (50,5 %) | 16 (15) |
+| P101 Fachgebiet | 1.043 (37,9 %) | 1.046 (38,0 %) | 3 (3) |
+| P69 Ausbildung | 1.417 (51,5 %) | 1.419 (51,6 %) | 2 (2) |
+| Beschreibung de | 1.447 (52,6 %) | 1.450 (52,7 %) | 3 (2) |
+| Beschreibung en | 2.076 (75,4 %) | 2.079 (75,5 %) | 3 (3) |
+| Label de | 1.910 (69,4 %) | 1.911 (69,4 %) | 1 (1) |
+
+Die Abdeckung bewegt sich kaum: Die Dateien betreffen rund 200 Personen und Institutionen und ergänzen vor allem
+Belege. Das misst die Abdeckungsquote nicht. P463 und P166 bleiben gleich, weil die Betroffenen schon andere Werte
+hatten. **Verzerrung:** Die Quellen sind deutsch, österreichisch und tschechisch (ÖBL, BSČZ, GEPRIS); Personen
+aus anderen Ländern gewinnen dadurch nicht.
+
+### Weitere Fachquellen: Bedingungen (08.12.2026)
+
+Geprüft: Treccani (ausdrücklicher TDM-Vorbehalt und Download-Verbot → nicht abrufen), Sächsische Biografie
+(Urheberrecht beim ISGV, keine Lizenz, kein TDM-Vorbehalt, robots.txt frei) und Hessische Biografie (Rechtsseiten
+ohne JavaScript nicht lesbar → zurückgestellt). Abruf erst nach Freigabe.
+Einzelheiten: `out/2026-12-08/2026-12-08_naturwissenschaft_quellenbedingungen_treccani_saebi_lagis.md`.
+
+Für die übrigen Shortlist-Quellen: lex.dk und snl.no sperren Claude-Crawler, Frankfurter Personenlexikon und
+Polski Słownik Biograficzny untersagen das Speichern (→ nicht abrufen); Welsh Biography und Leopoldina haben
+nicht lesbare Rechteseiten; S2A3 und Royal Society wären nutzbar, sind aber noch nicht freigegeben.
+Einzelheiten: `out/2026-12-08/2026-12-08_naturwissenschaft_quellenbedingungen_shortlist.md`.
+
+**Sächsische Biografie** (freigegeben am 08.12.): `scientists quellen --quelle saebi` liest nur die Felder
+„geboren:“ und „gestorben:“ (Abstand 5 s). 38 Kennungen an 37 Personen → 151 Aussagen: 105 vorhanden, 26 Zeilen
+ergänzen eine Fundstelle, 20 zu prüfen; keine neuen Werte. Läufe ohne GEPRIS schreiben
+`data/scientists/fachquelle_<kohorte>_<quelle>_<datum>.yaml`, damit `institutionen` weiter die letzte
+`quellen_…`-Datei mit den GEPRIS-Personen liest.
+
+### Entwürfe für neue Personen-Items (08.12.2026)
+
+`scientists neue-personen` prüft die GND-Personen mit Pilotberuf ohne Item erneut auf Dubletten (P227, VIAF,
+Name mit Geburtsjahr) und schreibt nur auskommentierte Prüfdateien. Entwurf nur, wenn neben Name und Geburtsjahr
+noch Sterbedatum, Kurzangabe oder Zugehörigkeit vorliegt und ein Vorname ausgeschrieben ist. Verwendet werden nur
+Felder des GND-Satzes; P21 nur aus dem Geschlechtsfeld; Orte (P19, P20, P937), Zugehörigkeit (P1416) und
+Fachgebiet (P101) nur über die GND des Ziel-Items; Namensvarianten als Aliase. Ergebnis (94 Personen):
+75 Entwürfe, 10 zu dünn, 7 mögliche Dubletten, 2 Items mit gleicher VIAF.
+
+## Universitäten und Forschungsinstitute (`forschung`, DE/AT/CH)
+
+```bash
+python -m glamsync forschung --country Q183   # auch Q40, Q39
+```
+
+Pool: P31/P279* Hochschule (Q38723) oder Forschungsinstitut (Q31855). Ergänzt werden P571/P576 und der Zeitraum
+an P227 (Regeln wie `gnd-daten`, Löschvorschläge nur im Bericht), P6782 aus dem ROR-Dump, `Lmul`, `Dde`
+(Untereinheiten: „Institut der <Hochschule>“, Träger über P749/P361 oder
+am Anfang des Namens; sonst „<Art> in <Ort>, <Land>“, Ort nur mit Einwohnerzahl und im Land), P856 aus GND und ROR mit Linkprüfung und P159
+aus der GND für Items ohne Ortsangabe. `Lde`/`Ade` aus der GND sind nur Prüfdateien (Verkettungen, fremdsprachige
+Formen). Museum/Bibliothek/Archiv-GND bleiben den bestehenden Kommandos überlassen.
+
+Aliase (`Ade`) werden streng ausgewählt (`research.trim_aliases`): je Item ein Name, bevorzugt der Hauptname eines
+GND-Satzes, dazu höchstens ein Kürzel. Weg fallen fremdsprachige Formen und Umschriften, lateinische Namen,
+Abkürzungsformen mit Punkt („u.“, „e. V.“), Schreibvarianten und Tippfehler des Labels, das Label mit angehängtem Ort
+oder Zusatz, verkürzte oder abgeschnittene Labels und Ansetzungsformen mit Komma. Am 09.12.2026 blieben so
+DE 1.253, AT 111, CH 97 von zuvor 4.796, 416, 342 Aliasen.
+
+| Stand 08.12.2026 | DE | AT | CH |
+|---|---:|---:|---:|
+| Items im Pool | 5.933 | 456 | 484 |
+| ohne GND | 4.165 | 302 | 332 |
+| neu: P571 / P576 | 64 / 12 | 7 / 3 | 4 / 1 |
+| neu: Zeitraum an P227 | 1.220 | 107 | 100 |
+| neu: Lmul / Dde | 441 / 2.495 | 47 / 122 | 35 / 29 |
+| neu: P856 / P159 | 84 / 94 | 1 / 3 | 9 / 8 |
+
+### GND-Vorschläge für Einrichtungen ohne GND
+
+```bash
+python -m glamsync forschung --gnd-suche --country Q183,Q40,Q39   # ein Durchgang durch den GND-Dump
+```
+
+Verglichen werden Namen (auch andere Wortfolge), VIAF/ISNI und Website mit allen Körperschaften des Dumps.
+Widersprechende Orte entfallen, mehrere gleich gute Treffer stehen nur im Bericht. `stark` = VIAF/ISNI oder
+Vorzugsname und bestätigter Ort, jeweils ohne Widerspruch bei Ort, Träger, Gründung, Auflösung. Beide Stufen sind
+auskommentiert; freigeben nach Prüfung mit `sed -n 's/^#Q/Q/p' <datei>`. Nach dem Einspielen `forschung` erneut
+laufen lassen: Dann greifen Gründungsdaten, Sitz und Namen aus der GND.
+
+| Stand 08.12.2026 | DE | AT | CH |
+|---|---:|---:|---:|
+| ohne GND | 4.165 | 302 | 332 |
+| stark | 1.438 | 96 | 69 |
+| pruefen | 441 | 43 | 72 |
+| mehrdeutig / GND vergeben / Ort widerspricht | 95 / 60 / 46 | 11 / 2 / 6 | 8 / 4 / 18 |
+
+## ROR-Dump ↔ Wikidata (`ror`, zuerst DE/AT/CH, danach EU)
+
+```bash
+python -m glamsync fetch --source ror                 # neuesten Dump von Zenodo laden, nur wenn neuer
+python -m glamsync ror                                # Standard: --country Q183,Q40,Q39
+python -m glamsync ror --country Q142 --felder P213,P3153
+```
+
+Grundlage ist der Dump der Research Organization Registry (Zenodo, Konzept-DOI 10.5281/zenodo.6347574, CC0),
+nicht die API. Er liegt unter `data/scientists/quellen/ror/<datum>/` (gemeinsam mit `forschung` und `scientists`).
+Ein ROR-Satz gilt für ein Item nur über Kennungen: P6782 am Item oder, für neue P6782, die Wikidata-Kennung im
+ROR-Satz (`institutions.ror_check`). Namen werden nicht verglichen. Pool: Items mit P6782 und P17 = Land
+(DE auch DDR) sowie Items, die ein ROR-Satz des Landes nennt. Items mit mehreren ROR-IDs oder einem
+`withdrawn`-Satz bekommen keine Feldvorschläge.
+
+| Feld | Eigenschaft | Regel |
+|---|---|---|
+| ISNI | P213 | nur ohne Wert am Item und wenn kein anderes Item den Wert trägt; Format `0{7}\d{8}[\dX]` |
+| Crossref-Funder-ID | P3153 | nur `preferred` oder die einzige ID; mehrere ohne `preferred` → Prüfdatei |
+| GRID | P2427 | wie ISNI |
+| Website | P856 | Linkprüfung wie `websites` (`websites.propose`); andere Domain als am Item → nur Bericht |
+| Gründungsjahr | P571 | nur ohne P571 und für ROR-Typen education, facility, archive, nonprofit, funder (sonst Prüfdatei, z. B. Kliniken mit dem Jahr der Universität); nennt die GND des Items ein Gründungsjahr, ist `gnd-daten` zuständig (Bericht); nach P576 → Prüfdatei |
+| übergeordnet | P749 | nur Prüfdatei, am Kind-Item; kein P355 |
+| Nachfolger/Vorgänger | P1366/P1365 | nur Prüfdatei |
+| Ort | – | nicht übernommen: GeoNames (CC BY), Koordinate der Stadt |
+
+Fundstelle: `S248 Q110235640` (Research Organisation Registry) + `S6782 <ROR-ID>` + `S813`; bei P6782 selbst
+ohne S6782. Abweichungen zwischen Wikidata und ROR stehen nur im Bericht `…_ror_<land>_bericht.csv`.
+Die Übersicht steht in `…_ror_<land>.md`.
 
 ## Erkundung der Quellen
 
@@ -2315,6 +2449,7 @@ glamsync/
   persons.py                # Personenabgleich Europeana-Agents (ohne Netz, getestet)
   orgs.py                   # Organisationen europaweit: sameAs, Website-/Kennungs-Kandidaten (ohne Netz, getestet)
   websites.py               # P856 aus Quellen mit Kennung am Item, Namensnachweis (ohne Netz, getestet)
+  ror.py                    # ROR-Dump ↔ Wikidata: Kennungen, Website, Gründung, Beziehungen (ror)
   locations.py              # Ort aus dem ISIL-Verzeichnis (ohne Netz, getestet)
   contacts.py               # Telefon/E-Mail aus dem ISIL-Verzeichnis (ohne Netz, getestet)
   duplicates.py             # Dubletten-Verdacht je Item-Paar (ohne Netz, getestet)

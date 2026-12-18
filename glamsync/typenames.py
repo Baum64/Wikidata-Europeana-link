@@ -207,7 +207,9 @@ def official(names: list[str], genus: str) -> str:
     """Rangbezeichnung aus dem Namen („Universitäts- und Landesbibliothek“, „Muzeum Narodowe“ →
     Nationalmuseum, dessen P31 sonst eine beliebige Sammlungsart liefert); sonst leer."""
     if genus == "museum":
-        return "Nationalmuseum" if any(_NATIONAL_MUSEUM.search(n) for n in names) else ""
+        # „Bayerisches Nationalmuseum / Museum Kloster Asbach“: Zweigmuseum, der Träger heißt Nationalmuseum
+        return "Nationalmuseum" if any(_NATIONAL_MUSEUM.search(n) and not re.search(r" / |, ", n)
+                                       for n in names) else ""
     ranks = OFFICIAL.get(genus, set())
     for n in names:
         word = _german(n, genus) if ranks else ""
@@ -239,11 +241,46 @@ def _foreign(name: str, genus: str) -> str:
     return hits[0] if hits else ""
 
 
+# Bibliothek einer Einrichtung („Landesarbeitsgericht …, Bibliothek“, „Bibliothek des Fraunhofer-Instituts …“):
+# die Art folgt aus dem Träger. Nur eindeutige Trägerwörter, in der Reihenfolge des Vorrangs; Vereine,
+# Stiftungen, „Zentrum“ und „Akademie“ bleiben offen (nie raten).
+CARRIER = [
+    ("Gerichtsbibliothek", r"gericht|staatsanwaltschaft"),
+    ("Parlamentsbibliothek", r"\b(?:land|bundes)tag\b|abgeordnetenhaus|bürgerschaft\b"),
+    ("Behördenbibliothek", r"ministerium|\b(?:bundes|landes|amt|ämter)\w*amt\b|\bamt\b|behörde|bundesanstalt|"
+                           r"landesanstalt|senatsverwaltung|regierungspräsidium|bezirksregierung|statistisches|rechnungshof|"
+                           r"bundesagentur|agentur für arbeit|"
+                           r"\bpolizei|auswärtigen amt"),
+    ("Krankenhausbibliothek", r"klinikum|klinik\b|kliniken|krankenhaus|hospital"),
+    ("Museumsbibliothek", r"museum|museen\b|kunsthalle|galerie\b"),
+    ("Archivbibliothek", r"archiv\b"),
+    ("Klosterbibliothek", r"kloster|abtei\b"),
+    ("Institutsbibliothek", r"institut"),
+    ("Hochschulbibliothek", r"hochschule|university of applied sciences"),
+]
+_CARRIER = [(w, re.compile(rx, re.I)) for w, rx in CARRIER]
+_CARRIER_FORM = re.compile(r"^(?P<a>.+?)\s*[,/]\s*(?:(?:zentrale|wissenschaftliche|fach)\s*)?(?:bibliothek|bücherei|library)"
+                           r"(?:\s+[\w-]+){0,3}$|^(?:bibliothek|bücherei)\s+(?:des|der|im|am|beim)\s+(?P<b>.+)$", re.I)
+
+
+def carrier_type(name: str) -> str:
+    """Art der Bibliothek aus dem Träger im Namen; sonst leer."""
+    m = _CARRIER_FORM.match(" ".join(name.split()))
+    if not m:
+        return ""
+    carrier = m.group("a") or m.group("b")
+    return next((w for w, rx in _CARRIER if rx.search(carrier)), "")
+
+
 def named_type(names: list[str], genus: str) -> str:
-    """Art der Gattung, die einer der Namen nennt (Reihenfolge = Vorrang); sonst leer."""
+    """Art der Gattung, die einer der Namen nennt (Reihenfolge = Vorrang); sonst leer. Bei Bibliotheken
+    zuletzt die Art aus dem Träger („…, Bibliothek“)."""
     if genus not in GERMAN:
         return ""
-    return next((w for n in names if (w := _german(n, genus) or _foreign(n, genus))), "")
+    word = next((w for n in names if (w := _german(n, genus) or _foreign(n, genus))), "")
+    if not word and genus == "library":
+        word = next((w for n in names if (w := carrier_type(n))), "")
+    return word
 
 
 def refine(word: str, names: list[str]) -> str:

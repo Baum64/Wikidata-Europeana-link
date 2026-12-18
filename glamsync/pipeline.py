@@ -1396,6 +1396,12 @@ def gnd_labels(client: CachedClient, country: str = "Q183", rebuild: bool = Fals
     terms = Wikidata(client).gnd_terms(bodies)
     log.info("GND-Bezeichnungen: %d Items mit P227 aus %d Einrichtungen", len(terms), len(bodies))
     proposals = g.term_proposals(terms, bodies)
+    # strenge Alias-Auswahl wie bei `forschung`: ein Name + höchstens ein Kürzel je Item, ohne Schreib-,
+    # Abkürzungs- und Übersetzungsformen (Nutzerwunsch 09.12.2026)
+    from .research import trim_aliases
+    for p in proposals:
+        p.aliases = trim_aliases(p.label_now or p.label, p.aliases,
+                                 [g.de_label(bodies[x]) for x in p.gnd if x in bodies])
 
     tag = f"gnd_{country}"
     report = export.out_path(date, f"bezeichnungen_{tag}", ".csv")
@@ -1596,7 +1602,7 @@ def descriptions_compare(client: CachedClient, country: str = "Q183", types: lis
     report = export.out_path(date, f"beschreibungen_{country}", ".csv", prop="Dde")
     export.write_description_report(proposals, report)
     files, counts = [], {}
-    for status in ("neu", "schaerfen", "bundesland", "genauer", "pruefen"):
+    for status in ("neu", "schaerfen", "bundesland", "genauer", "klein", "pruefen"):
         groups = D.description_commands(proposals, status)
         counts[status] = len(groups)
         files += export.write_qs_groups(groups, "Dde", country, status, date)

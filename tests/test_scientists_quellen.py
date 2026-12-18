@@ -42,6 +42,16 @@ def test_oebl_header():
     assert nur_geb.geburt_datum == "29. 7. 1862" and nur_geb.tod_datum == ""
 
 
+def test_saebi_fields():
+    ld = Q.saebi_fields("X\ngeboren:\n\n03.05.1912 in München\n\ngestorben:\n\n1990 in Hemmingen (bei Hannover)\n\nBeruf:\nIngenieur")
+    assert (ld.geburt_datum, ld.geburt_ort) == ("03.05.1912", "München")
+    assert (ld.tod_datum, ld.tod_ort) == ("1990", "Hemmingen (bei Hannover)")
+    assert Q.parse_date(ld.geburt_datum)["precision"] == 11
+    nur_ort = Q.saebi_fields("geboren:\nin Dresden\ngestorben:\nBeruf:\nArzt")
+    assert (nur_ort.geburt_datum, nur_ort.geburt_ort, nur_ort.tod_datum) == ("", "Dresden", "")
+    assert Q.saebi_fields("nichts") is None
+
+
 def test_bscz_fields():
     text = "Karl REDLICH\nDatum narození\n3. 10. 1869\nMísto narození\nBrno\nDatum úmrtí\n10. 11. 1942\nMísto úmrtí\nMerano\nPovolání\nGeolog"
     ld = Q.bscz_fields(text)

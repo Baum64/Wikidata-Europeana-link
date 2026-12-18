@@ -205,3 +205,11 @@ def test_ror_check_existing_values():
     assert I.ror_check("Q1", ror_ent(["05abc"]), ROR, BY_QID, {}) == [("vorhanden", "05abc", "")]
     assert I.ror_check("Q5", ror_ent(["05abc"]), ROR, BY_QID, {})[0][0] == "bericht"   # ROR nennt anderes Item
     assert I.ror_check("Q5", ror_ent(["99zzz"]), ROR, BY_QID, {})[0] == ("bericht", "99zzz", "ROR-ID nicht im Dump")
+
+
+def test_hold_kwi_no_deletions_of_kwi_dates():
+    props = [D.Proposal("Q142411364", "P576", "+1947-00-00T00:00:00Z/9", D.LOESCHEN, "P576:umbenennung"),
+             D.Proposal("Q881977", "P571", "+1948-00-00T00:00:00Z/9", D.LOESCHEN, "P571:umbenennung"),
+             D.Proposal("Q1", "P576", "+1947-00-00T00:00:00Z/9", D.LOESCHEN, "P576:umbenennung")]
+    out = I.hold_kwi(props, {"Q142411364"}, {"Q881977"})
+    assert [x.action for x in out] == [D.BERICHT, D.BERICHT, D.LOESCHEN]

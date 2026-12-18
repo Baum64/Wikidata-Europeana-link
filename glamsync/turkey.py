@@ -295,7 +295,7 @@ def description_proposals(items: dict[str, dict], places: dict[str, dict], class
             if any(classes.get(x) and classes[x].structure and not classes[x].roots for x in p31):
                 p.notes.append("Item ist zugleich Bauwerk")
         p.new = f"{word} {where}, {LAND.name}"
-        if len(p.new) > D.TERM_MAX or any(c in p.new for c in '"\t\n\r') or p.new.casefold() == name.casefold():
+        if len(p.new) > D.TERM_MAX or not export.qs_safe(p.new) or p.new.casefold() == name.casefold():
             p.notes.append("Wert ungeeignet")
         p.status = "pruefen" if p.notes else p.kind
     _check_unique(items, out, new_mul or {})

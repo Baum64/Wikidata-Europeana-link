@@ -60,6 +60,15 @@ def shown(name: str) -> str:
     return f"out/{name[:10]}/{name}"
 
 
+# Zeichen, die QuickStatements in Labels/Beschreibungen/Aliasen nicht unverändert übernimmt: neben '"' auch die
+# typografischen Anführungszeichen “ ” (09.12.2026: 87 Labels kamen mit geradem '"' statt „…“ an)
+QS_UNSAFE = '"\u201c\u201d\t\n\r'
+
+
+def qs_safe(v: str) -> bool:
+    return not any(c in v for c in QS_UNSAFE)
+
+
 def _qs_string(v: str) -> str:
     return '"' + v.replace('"', '\\"') + '"'
 
@@ -660,6 +669,7 @@ DESCRIPTION_STATUS = {
     "schaerfen": "nur Art bzw. „… in <Staat>“ → Ort ergänzt, `…_schaerfen_…` (überschreibt)",
     "bundesland": "„Art in <Flächenland>“ → Ort statt Land, `…_bundesland_…` (überschreibt)",
     "genauer": "Oberbegriff bzw. Oberart → Spezialfall, Rest bleibt, `…_genauer_…` (überschreibt)",
+    "klein": "Adjektiv am Anfang großgeschrieben („Öffentliche Bibliothek in …“) → klein, `…_klein_…` (überschreibt)",
     "pruefen": "Zweifelsfall → `…_pruefen_…`, auskommentiert",
     "kein_ort": "keine Gemeinde über P131/P159/P276",
     "kein_typ": "keine bekannte Art in P31",
