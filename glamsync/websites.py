@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit, urlunsplit
 
 from .registry import _TRACKING, norm_url
-from .sources.linkcheck import Check, with_scheme
+from .sources.linkcheck import CHALLENGE_TITLE, Check, with_scheme
 
 PROPS = ("P856", "P227", "P791", "P7917", "P7704", "P576")
 
@@ -51,19 +51,22 @@ OK = "ok"
 EXTERN = "extern"
 
 # Rangfolge bei Gleichstand: Übereinstimmung mit vorhandenen P856 in der Erkundung (28.11.2026)
-SOURCE_ORDER = ("europeana", "isil", "isil_ch", "mure", "gnd", "ddb")
+SOURCE_ORDER = ("europeana", "isil", "isil_ch", "mure", "gnd", "ddb", "iccu", "libris")
 SOURCE_NAMES = {"europeana": "Europeana", "isil": "ISIL-Register", "isil_ch": "ISIL-Verzeichnis CH",
-                "mure": "Museen in Österreich", "gnd": "GND", "ddb": "DDB", "ror": "ROR"}
+                "mure": "Museen in Österreich", "gnd": "GND", "ddb": "DDB", "ror": "ROR",
+                "iccu": "Anagrafe ICCU", "libris": "LIBRIS Biblioteksdatabasen"}
 # Fundstelle S248; ohne eigenes Item S854 auf den Eintrag
-REF_ITEMS = {"isil": "Q28657655", "gnd": "Q36578", "europeana": "Q234110", "ddb": "Q621630", "ror": "Q110235640"}
+REF_ITEMS = {"isil": "Q28657655", "gnd": "Q36578", "europeana": "Q234110", "ddb": "Q621630", "ror": "Q110235640",
+             "iccu": "Q19753501", "libris": "Q55502519"}
 
 # P407 nur für Sprachen des Landes (sonst oft eine falsche Vorlage, z. B. lang="en-US")
-LANG_QID = {"de": "Q188", "fr": "Q150", "it": "Q652", "rm": "Q13199", "en": "Q1860"}
-COUNTRY_LANGS = {"Q183": {"de"}, "Q40": {"de"}, "Q39": {"de", "fr", "it", "rm"}}
+LANG_QID = {"de": "Q188", "fr": "Q150", "it": "Q652", "rm": "Q13199", "en": "Q1860", "sv": "Q9027"}
+COUNTRY_LANGS = {"Q183": {"de"}, "Q40": {"de"}, "Q39": {"de", "fr", "it", "rm"}, "Q38": {"it"}, "Q34": {"sv"}}
 
 SOCIAL = {"facebook.com", "instagram.com", "twitter.com", "x.com", "youtube.com", "linkedin.com", "tiktok.com",
           "xing.com", "wikipedia.org", "wikimedia.org", "google.com", "goo.gl"}
-_SECOND_LEVEL = re.compile(r"\.(?:gv|ac|or|co)\.at$|\.(?:co|ac|org)\.uk$|\.com\.\w\w$")
+_SECOND_LEVEL = re.compile(r"\.(?:gv|ac|or|co)\.at$|\.(?:co|ac|org)\.uk$|\.com\.\w\w$|"
+                           r"\.(?:[a-z]{2}|gov|edu)\.it$")  # comune.atella.pz.it → atella.pz.it
 _FILE = re.compile(r"\.(?:pdf|docx?|xlsx?|jpe?g|png|gif|zip)$", re.I)
 _MOJIBAKE = re.compile(r"Ã.|Â|�")
 _LANG_SEGMENT = re.compile(r"^(?:[a-z]{2}(?:[-_][a-z]{2})?)$", re.I)
@@ -91,7 +94,12 @@ startseite willkommen herzlich welcome home homepage aktuelles offizielle websit
 city town municipal library libraries public university college school house foundation society collection
 collections historical history local regional state county district church abbey castle archivum
 ville commune maison fondation societe municipale communale cantonale canton kantonal kantons
-citta comune casa fondazione civico civica civici storico storica storia biblioteche
+citta comune comunale comunali civiche statale scolastica scolastico istituto comprensivo liceo scuola
+universita dipartimento centro sistema bibliotecario provinciale parrocchiale casa fondazione civico civica civici storico storica storia biblioteche
+bibliotek biblioteket biblioteks folkbibliotek folkbiblioteket stadsbibliotek stadsbiblioteket skolbibliotek skolbiblioteket
+gymnasiebibliotek sjukhusbibliotek universitetsbibliotek universitetsbiblioteket hoegskolebibliotek hoegskolebiblioteket
+filial filialen kommun kommuns kommunen skola skolan skolor gymnasium gymnasiet grundskola grundskolan friskola
+hoegskola hoegskolan universitet universitetet region regionen landsting
 """.split())
 # Wörter, an denen eine Domain als eigene Domain einer Einrichtung erkennbar ist (gefaltet, ohne Trennzeichen)
 INSTITUTION = re.compile(r"museum|musee|museo|muzeum|bib|buecherei|archiv|galerie|gallery|sammlung|mediathek|"
@@ -250,7 +258,7 @@ def url_state(c: Check) -> tuple[str, str]:
         return TOT, "Park-/Platzhalterseite"
     if c.soft404:
         return TOT, "Fehlerseite (HTTP 200)"
-    if c.challenge:
+    if c.challenge or CHALLENGE_TITLE.search(c.title):  # Titel auch für ältere Cache-Einträge
         return UNKLAR, "Bot-Schutz"
     if registrable(host_of(c.url)) != registrable(host_of(c.final)):
         return EXTERN, f"umgeleitet auf {host_of(c.final)}"

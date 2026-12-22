@@ -1,4 +1,4 @@
-"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry (isil, mure, gnd, iccu, ape),export-mnm,labels,descriptions,enrich,gnd-daten,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations,tuerkei,forschung,ror,scientists} …"""
+"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry (isil, mure, gnd, iccu, ape),export-mnm,labels,descriptions,enrich,gnd-daten,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations,tuerkei,tuerkei-einwohner,forschung,register-ergaenzen,eingespielt,ror,unternehmen,kennzahlen,denkmale,scientists} …"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import logging
 import re
 import sys
 
-from . import descriptions, export, pipeline, ror
+from . import descriptions, export, pipeline, register_fill, ror
 from .http import CachedClient
 from .normalize import PROPERTIES
 
@@ -69,11 +69,13 @@ def main(argv: list[str] | None = None) -> None:
                     help="auch aufgelöste Einrichtungen und frühere Namensformen (mit Zeitraum in der Beschreibung)")
 
     lb = sub.add_parser("labels", help="Labels als QuickStatements: deutsche aus der GND, mul/en für Museen/Bibliotheken/Archive in Europa")
-    lb.add_argument("--source", required=True, choices=["gnd", "wikidata"],
+    lb.add_argument("--source", required=True, choices=["gnd", "wikidata", "firmen"],
                     help="gnd = deutsche Labels, Beschreibungen, Aliase; wikidata = mul-Label (Name der "
-                         "Landessprache) und en-Label für Items ohne mul und en")
+                         "Landessprache) und en-Label für Items ohne mul und en; firmen = mul-Label für Items "
+                         "mit LEI ohne mul und de (Abgleich mit GLEIF)")
     lb.add_argument("--country", help="gnd: Q183 (DE inkl. DDR, Standard), Q40 (AT), Q39 (CH); "
-                                      "wikidata: europa (Standard), ein Land (Q183) oder Liste (Q183,Q40)")
+                                      "wikidata: europa (Standard), ein Land (Q183) oder Liste (Q183,Q40); "
+                                      "firmen: ein Land oder Liste (Standard Q35)")
     lb.add_argument("--types", default="museum,library,archive", help="nur wikidata")
     lb.add_argument("--rebuild", action="store_true", help="gnd: GND-Tabelle aus dem Dump neu erzeugen")
 
@@ -149,17 +151,70 @@ def main(argv: list[str] | None = None) -> None:
     fo.add_argument("--country", default="Q183", help="Q183 (DE inkl. DDR), Q40 (AT), Q39 (CH)")
     fo.add_argument("--gnd-suche", action="store_true",
                     help="nur P227-Vorschläge für Items ohne GND (Länder kommagetrennt, ein Durchgang durch den Dump)")
+    rf = sub.add_parser("register-ergaenzen", help="Vorhandene Items aus einem Register ergänzen (P856, P281, P625, "
+                                                   "P6375, P131), Zuordnung nur über die Kennung – nur Dateien")
+    rf.add_argument("--source", default="iccu", choices=["iccu", "libris"],
+                    help="iccu = Anagrafe delle biblioteche italiane (ISIL, Italien); "
+                         "libris = LIBRIS Biblioteksdatabasen (Sigel P13421, Schweden)")
+
     ro = sub.add_parser("ror", help="ROR-Dump ↔ Wikidata: P6782, ISNI, Funder-ID, GRID, Website, Gründung, "
                                     "übergeordnet, Nachfolger – nur Dateien")
     ro.add_argument("--country", default="Q183,Q40,Q39",
                     help="Land-QID oder Liste (Standard DE, AT, CH; DE inkl. DDR)")
     ro.add_argument("--felder", default=",".join(ror.FIELDS),
                     help="Auswahl aus " + ",".join(ror.FIELDS) + " (P1366 schließt P1365 ein)")
+    un = sub.add_parser("unternehmen", help="Unternehmen mit Technik-, Wissenschafts- oder GLAM-Bezug ↔ GLEIF: "
+                                            "LEI, rechtlicher Name, Rechtsform, Mutter, Auflösung – nur Dateien")
+    un.add_argument("--country", default="Q183", help="Land-QID oder Liste (Q183,Q40)")
+    un.add_argument("--felder", default="P1278,P1448,P1454,P749,P576",
+                    help="Auswahl aus P1278, P1448, P1454, P749, P576 (P576 schließt P1366 ein)")
+    un.add_argument("--bezug", default="wissenschaft,technik,glam,kennung",
+                    help="Auswahl aus wissenschaft, technik, glam, kennung (ISIN/BIC → LEI)")
+    un.add_argument("--limit", type=int, help="Trockenlauf mit höchstens N Unternehmen je Land")
+    un.add_argument("--namensuche", action="store_true",
+                    help="P1278 auch über Name + Sitz suchen (GLEIF-Volltextsuche, nur Prüfdatei)")
+    kz = sub.add_parser("kennzahlen", help="Umsatz (P2139) und Mitarbeiterzahl (P1128) aus ESEF-Jahresberichten "
+                                           "(filings.xbrl.org, Zuordnung über die LEI) – nur Dateien")
+    kz.add_argument("--country", default="Q35", help="Land-QID oder Liste (Q35,Q34); für Q183 hat die Quelle keine Berichte")
+    kz.add_argument("--felder", default="P2139,P1128", help="Auswahl aus P2139, P1128")
+    kz.add_argument("--bezug", default="wissenschaft,technik,glam,kennung",
+                    help="Pool wie bei unternehmen: Auswahl aus wissenschaft, technik, glam, kennung")
+    kz.add_argument("--alle", action="store_true", help="alle Items des Landes mit LEI statt des Unternehmen-Pools")
+    kz.add_argument("--limit", type=int, help="Trockenlauf mit höchstens N Items mit ESEF-Berichten je Land")
     tk = sub.add_parser("tuerkei", help="Museen, Bibliotheken, Archive in der Türkei: Lmul, Dde; für Museen "
                                         "auch P137 (Liste der Privatmuseen), P6375 (muze.gov.tr)")
-    tk.add_argument("--teile", default="lmul,dde,p137,p6375", help="Auswahl aus lmul, dde, p137, p6375")
+    tk.add_argument("--teile", default="lmul,dde,p137,p6375",
+                    help="Auswahl aus lmul, dde, p137, p6375; dazu kreise, doerfer, mahalle (Dde/Lmul; Mahalle nur Lmul)")
+    tk.add_argument("--orte-teile", default="dde,lmul", help="für kreise/doerfer: Auswahl aus dde, lmul")
     tk.add_argument("--gattungen", default="museen,bibliotheken,archive",
                     help="Auswahl aus museen, bibliotheken, archive (P137/P6375 nur museen)")
+
+    te = sub.add_parser("tuerkei-einwohner", help="Einwohnerzahlen (P1082) türkischer Mahalle und Dörfer aus einer "
+                                                  "TÜİK-Datei (data/einwohner/tr/), Zuordnung über P12883/P13588")
+    te.add_argument("--teile", default="mahalle", help="Auswahl aus mahalle, doerfer")
+    te.add_argument("--file", help="Excel-Datei (Standard: neueste unter data/einwohner/tr/)")
+
+    eg = sub.add_parser("eingespielt", help="Nach dem Einspielen: QuickStatements-Dateien live gegen Wikidata prüfen "
+                                            "(angekommen, teilweise, fehlt, Weiterleitung) – nur Bericht")
+    eg.add_argument("--datum", default=None, help="Ordner out/<datum>, auch Liste oder 'alle' (Standard: heute)")
+    eg.add_argument("--muster", default="", help="Namensteile, die im Dateinamen vorkommen müssen, z. B. "
+                                                 "libris oder P281,iccu (Komma = alle)")
+    eg.add_argument("--mit-pruefen", action="store_true",
+                    help="auch Prüfdateien: auskommentierte Befehle (von Hand freigegeben?) getrennt zählen")
+    eg.add_argument("--cache-minuten", type=int, default=0,
+                    help="Wikidata-Antworten jünger als N Minuten aus dem Cache nehmen (Fortsetzen nach Abbruch)")
+    dm = sub.add_parser("denkmale", help="Baudenkmale einer Gemeinde in Niedersachsen (Denkmalatlas, P7900), Schleswig-Holstein "
+                                         "(Wikipedia-Listen, P6102) oder dem Saarland (Wikipedia-Listen, ohne ID) "
+                                         "und ihre GLAM-Einrichtungen (ISIL) ↔ Wikidata")
+    dm.add_argument("--gemeinde", default="Q4122", help="QID der Gemeinde (Standard: Wolfenbüttel)")
+    dm.add_argument("--teile", default="denkmale,glam", help="Auswahl aus denkmale, glam")
+    dm.add_argument("--ohne-osm", action="store_true",
+                    help="OpenStreetMap nicht abfragen (sonst: Verknüpfungen über heritage:ref + wikidata und OSM-Kennungen "
+                         "P11693/P10689/P402)")
+    dm.add_argument("--keine-neuanlage", action="store_true", help="keine CREATE-Vorschläge für Denkmale ohne Item")
+    dm.add_argument("--ids-from", choices=("auto", "wikipedia", "oai"), default="auto",
+                    help="Startliste der ADABweb-IDs: Wikipedia-Listen, dazu OAI-Vollabzug des Denkmalatlas "
+                         "(auto: wenn weniger als die Hälfte der Listenzeilen eine ID trägt, z. B. Braunschweig)")
 
     from .scientists import cli as scientists_cli
 
@@ -213,6 +268,18 @@ def main(argv: list[str] | None = None) -> None:
         print(f"P31-Zuordnung: {s['map']} ({s['map_open']} Oberbegriffe noch nicht freigegeben)")
         for name in s["files"]:
             print(export.shown(name))
+    elif args.cmd == "labels" and args.source == "firmen":
+        from . import company_labels
+        for c in (args.country or "Q35").split(","):
+            s = company_labels.run(client, c.strip())
+            print(f"{c}: {s['pool']} Items mit LEI, {s['ohne_de_mul']} ohne de/mul; Lmul neu {s['neu']}, "
+                  f"prüfen {s['pruefen']}, nur Bericht {s['nur_bericht']} ({export.shown(s['report'])})"
+                  + (f"; Lde neu {s['lde_neu']}, prüfen {s['lde_pruefen']}" if s["lde_neu"] or s["lde_pruefen"] else "")
+                  + f"; höchstens 4 Buchstaben {s['zu_kurz']}, beschreibend {s['beschreibend']}")
+            for k, v in s["gruende"].most_common():
+                print(f"  {k if k.startswith('Lde') else 'prüfen: ' + k} {v}")
+            for name in s["files"]:
+                print(export.shown(name))
     elif args.cmd == "labels":
         if args.source == "wikidata":
             s = pipeline.wikidata_labels(client, args.country or "europa", pipeline.parse_types(args.types))
@@ -316,6 +383,27 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Pool {s['pool']} Items; Lücken: " + ", ".join(f"{k} {v}" for k, v in s["gaps"].items()))
         for name, n in s["files"]:
             print(f"  {name}: {n}")
+    elif args.cmd == "register-ergaenzen":
+        s = register_fill.run(client, args.source)
+        for prop in register_fill.PROPS[1:]:
+            print(f"  {prop}: " + ", ".join(f"{a} {s['stats'].get((prop, a), 0)}" for a in ("neu", "pruefen", "bericht")))
+        print("  P856: " + ", ".join(f"{k} {v}" for k, v in s["web"].most_common()))
+        print(f"Fertig. Siehe {export.shown(s['summary'])}")
+    elif args.cmd == "eingespielt":
+        from . import config, eingespielt
+
+        if args.datum == "alle":
+            days = sorted(d.name for d in (config.PROJECT_ROOT / "out").iterdir() if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d.name))
+        else:
+            days = [x.strip() for x in (args.datum or export.today()).split(",") if x.strip()]
+        pats = [x.strip() for x in args.muster.split(",") if x.strip()]
+        s = eingespielt.run(client, days, pats, args.mit_pruefen, max_age=args.cache_minuten * 60)
+        for name, c in s["files"].items():
+            print(f"  {name}: " + ", ".join(f"{k} {v}" for k, v in c.most_common()))
+        print("Gesamt (direkte Zeilen): " + ", ".join(f"{k} {v}" for k, v in s["total"].most_common()))
+        for name in s["not_applied"]:
+            print(f"  vermutlich nicht eingespielt: {name}")
+        print(f"Fertig. Siehe {export.shown(s['summary'])} und {export.shown(s['csv'])}")
     elif args.cmd == "ror":
         fields = tuple(x.strip() for x in args.felder.split(",") if x.strip())
         for c in [x.strip() for x in args.country.split(",") if x.strip()]:
@@ -324,14 +412,67 @@ def main(argv: list[str] | None = None) -> None:
                   f"{s['date']}_ror_{c}.md")
             for name in s["files"]:
                 print(f"  {name}")
+    elif args.cmd == "unternehmen":
+        from . import companies
+
+        for c in [x.strip() for x in args.country.split(",") if x.strip()]:
+            s = companies.run(client, c, tuple(x.strip() for x in args.felder.split(",") if x.strip()),
+                              tuple(x.strip() for x in args.bezug.split(",") if x.strip()), args.limit,
+                              args.namensuche)
+            print(f"{c}: Pool {s['pool']} Unternehmen, {s['mit_lei']} mit LEI; siehe out/{s['date']}/"
+                  f"{s['date']}_unternehmen_{c}.md")
+            for name in s["files"]:
+                print(f"  {name}")
+    elif args.cmd == "kennzahlen":
+        from . import kennzahlen
+
+        for c in [x.strip() for x in args.country.split(",") if x.strip()]:
+            s = kennzahlen.run(client, c, tuple(x.strip() for x in args.felder.split(",") if x.strip()),
+                               tuple(x.strip() for x in args.bezug.split(",") if x.strip()), args.alle, args.limit)
+            print(f"{c}: {s['mit_lei']} Items mit LEI, {s['mit_esef']} mit ESEF, {s['jahresbericht']} mit Jahresbericht; "
+                  f"siehe out/{s['date']}/{s['date']}_kennzahlen_{c}.md")
+            for name in s["files"]:
+                print(f"  {name}")
+    elif args.cmd == "tuerkei-einwohner":
+        from . import population_tr
+
+        s = population_tr.run(client, [x.strip() for x in args.teile.split(",") if x.strip()], args.file)
+        for kind, k in s["kinds"].items():
+            print(f"{kind} zum {k['date']}: {k['register']} in der Datei, {k['items']} Items, {k['ohne_item']} ohne Item; "
+                  + ", ".join(f"{a} {b}" for a, b in k["status"].most_common()))
+        for name in s["files"]:
+            print(export.shown(name))
     elif args.cmd == "tuerkei":
         from . import turkey
 
-        s = turkey.run(client, [x.strip() for x in args.teile.split(",") if x.strip()],
-                       [x.strip() for x in args.gattungen.split(",") if x.strip()])
+        teile = [x.strip() for x in args.teile.split(",") if x.strip()]
+        s = {"files": []}
+        if orte := [x for x in teile if x in ("kreise", "doerfer", "mahalle")]:
+            from . import turkey_places
+
+            s.update(turkey_places.run(client, orte, tuple(x.strip() for x in args.orte_teile.split(",")
+                                                           if x.strip())))
+        if glam := [x for x in teile if x not in ("kreise", "doerfer", "mahalle")]:
+            files = s["files"]
+            s.update(turkey.run(client, glam, [x.strip() for x in args.gattungen.split(",") if x.strip()]))
+            s["files"] = files + s["files"]
         for key, value in s.items():
             if key not in ("date", "files"):
                 print(f"{key}: {dict(value) if isinstance(value, dict) else value}")
+        for name in s["files"]:
+            print(export.shown(name))
+    elif args.cmd == "denkmale":
+        from . import denkmale
+
+        s = denkmale.run(client, args.gemeinde, tuple(x.strip() for x in args.teile.split(",") if x.strip()),
+                         not args.ohne_osm, not args.keine_neuanlage, args.ids_from)
+        if "status" in s:
+            print(f"{s['gemeinde']}: {s['datensaetze']} Denkmal-Datensätze; Status {dict(s['status'])}; "
+                  f"Neuanlage-Vorschläge {s['neuanlage']} (+ {s['zurueckgestellt']} zurückgestellt); OSM {s['osm']}")
+        if "fehler" in s.get("glam", {}):
+            print(f"GLAM übersprungen: {s['glam']['fehler']}")
+        elif "glam" in s:
+            print(f"GLAM: {s['glam']['isil']} ISIL-Einträge, {s['glam']['glam_items']} Items; {dict(s['glam']['status'])}")
         for name in s["files"]:
             print(export.shown(name))
     elif args.cmd == "export-qs":

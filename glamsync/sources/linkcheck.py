@@ -17,6 +17,7 @@ import logging
 import re
 import threading
 import time
+import zlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
@@ -81,7 +82,7 @@ SOFT404_TITLE = re.compile(
     r"(?:^|\W)(?:404|seite nicht gefunden|page not found|nicht gefunden|not found|fehlerseite|"
     r"page introuvable|pagina non trovata|seite existiert nicht)(?:\W|$)", re.I)
 CHALLENGE_TITLE = re.compile(r"^(?:just a moment|verifying your browser|attention required|access denied|"
-                             r"ddos-guard|please wait)", re.I)
+                             r"ddos-guard|please wait|verifica in corso|checking your browser)", re.I)
 
 
 def _refresh_target(html: str) -> str:
@@ -169,7 +170,8 @@ def fetch(url: str, session: requests.Session | None = None) -> Check:
                 break
             except requests.exceptions.SSLError as exc:
                 c.error, c.detail = "ssl", str(exc)[:200]
-            except (requests.RequestException, urllib3.exceptions.HTTPError, ValueError) as exc:
+            except (requests.RequestException, urllib3.exceptions.HTTPError, ValueError, zlib.error) as exc:
+                # zlib.error: defekt komprimierte Antwort, reicht urllib3 beim Abschluss ungefiltert durch
                 c.error, c.detail = _error_kind(exc), str(exc)[:200]
                 return c
         if resp is None:

@@ -5,7 +5,7 @@ Pool: Items mit P31/P279* Museum (Q33506), Bibliothek (Q7075) oder Archiv (Q1661
 (Q43), je Gattung eigene Dateien (KINDS); ein Item zählt zur ersten Gattung in dieser Reihenfolge.
 Die Logik oben ist ohne Netzzugriff (testbar); `run` am Ende liest live und schreibt nur Dateien.
 
-  Lmul   Item ohne mul-Label und nicht schon mit de- und fr-Label: das türkische Label (Amtssprache laut P37), wenn es genau einen
+  Lmul   Item ohne mul-Label und nicht schon mit de- und fr-Label bzw. Labels in ≥ 3 europäischen Sprachen: das türkische Label (Amtssprache laut P37), wenn es genau einen
          lateinischen Namen in der Landessprache gibt (wie `labels --source wikidata`, dort aber nur
          für Items ohne en-Label). Prüfdatei: Klammer im Namen, mehrteiliger Name ganz in Großbuchstaben, Label
          fehlerhaft. Klammern werden nicht aufgelöst – „Atatürk Evi (Trabzon)“ hieße sonst
@@ -114,11 +114,11 @@ def item_name(labels: dict[str, str]) -> str:
 # --- Lmul ----------------------------------------------------------------------------
 def label_proposals(terms: dict[str, dict], langs: set[str]) -> list[L.LabelProposal]:
     """terms: QID → {labels, aliases} (live). langs: Amtssprachen (P37/P424). Items ohne mul-Label
-    und nicht schon mit de- und fr-Label: Vorschlag, Prüffall oder Hinweis."""
+    und nicht schon mit de- und fr-Label bzw. ≥ 3 europäischen Sprachen (labels.skip_lmul): Vorschlag, Prüffall oder Hinweis."""
     out = []
     for q in sorted(terms, key=lambda x: int(x[1:])):
         labels = terms[q]["labels"]
-        if "mul" in labels or L.has_de_fr(labels):
+        if "mul" in labels or L.skip_lmul(labels):
             continue
         p = L.LabelProposal(q, [COUNTRY], dict(labels))
         if not labels:
@@ -596,8 +596,8 @@ def run(client, parts: list[str], kinds: list[str] | None = None) -> dict:
             files += export.write_qs_groups(L.label_commands(sel, "Lmul"), "Lmul", tag, "neu", date)
             files += export.write_qs_groups(L.held_commands(sel), "Lmul", tag, "pruefen", date)
             summary[f"Lmul {kind}"] = Counter("neu" if p.mul else "pruefen" if p.held else "nur Hinweis" for p in sel)
-            summary[f"Lmul {kind} de+fr vorhanden"] = sum(1 for q, t in terms.items() if kind_of.get(q) == kind
-                                                          and "mul" not in t["labels"] and L.has_de_fr(t["labels"]))
+            summary[f"Lmul {kind} de+fr oder ≥3 europ. Sprachen"] = sum(1 for q, t in terms.items() if kind_of.get(q) == kind
+                                                          and "mul" not in t["labels"] and L.skip_lmul(t["labels"]))
 
     if not museums:
         parts = [x for x in parts if x not in ("p137", "p6375")]

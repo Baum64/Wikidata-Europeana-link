@@ -1,0 +1,169 @@
+# Bautyp im Denkmalatlas Niedersachsen (DenkXweb <buildingType>) → Wikidata-Klasse.
+# Verwendet für P31 neuer Items und den Qualifikator P2868 an P1435 (wie bei Schloss Wolfenbüttel Q2244232).
+# qid leer = keine passende Klasse geprüft: dann kein P2868 und im CREATE-Vorschlag kein P31 (Hinweis im Kommentar).
+# de = Wort für die Beschreibung „<de> in <Ort>, Deutschland“ (Standard: der Bautyp selbst).
+# zurueckstellen: true = Neuanlage-Vorschläge in die Datei …_CREATE_<Q>_denkmale_zurueckgestellt statt in die
+#   Hauptdatei, außer es gibt einen Wikipedia-Artikel (Nutzer 20.12.2026: Wohnhäuser und Gastronomie zurückstellen).
+# Stand 20.12.2026: alle Einzeldenkmal-Typen der Stadt Wolfenbüttel; Labels der QIDs geprüft.
+typen:
+  Wohnhaus: {qid: Q11755880, zurueckstellen: true}
+  Wohn-/Geschäftshaus: {qid: Q18760306, de: Wohn- und Geschäftshaus, zurueckstellen: true}
+  Wohn-/Wirtschaftsgebäude: {qid: Q126193534, de: Wohn- und Wirtschaftsgebäude, zurueckstellen: true}
+  Stall: {qid: Q214252}
+  Scheune: {qid: Q1303167}
+  Wirtschaftsgebäude: {qid: Q42896655}
+  Villa: {qid: Q3950, zurueckstellen: true}
+  Schulgebäude: {qid: Q1244442}
+  Schulhaus: {qid: Q1244442, de: Schulgebäude}
+  Gymnasium: {qid: Q1244442, de: Schulgebäude}
+  Berufsschule: {qid: Q1244442, de: Schulgebäude}
+  Seminargebäude: {qid: Q56713714}
+  Kirche: {qid: Q16970}
+  Kapelle (Bauwerk): {qid: Q108325, de: Kapelle}
+  Glockenturm: {qid: Q200334}
+  Kirchhof: {qid: Q2749813}
+  Pfarrhaus: {qid: Q607241}
+  Pfarrhof: {qid: Q607241, de: Pfarrhaus}
+  Gemeindehaus: {qid: Q367885}
+  Einfriedung: {qid: Q1307347}
+  Mauer: {qid: Q42948}
+  Tor (Architektur): {qid: Q53060, de: Tor}
+  Torpfeiler: {qid: Q58191905}
+  Torhaus: {qid: Q277760}
+  Tür: {qid: Q36794}
+  Werkstattgebäude: {qid: Q98141595}
+  Werkhalle: {qid: Q41176, de: Gebäude}
+  Lagergebäude: {qid: Q63873440}
+  Nebengebäude: {qid: Q3044808}
+  Hinterhaus: {qid: Q488654, zurueckstellen: true}
+  Erweiterungsbau: {qid: Q41176, de: Gebäude}
+  Unterkunftsgebäude: {qid: Q41176, de: Gebäude}
+  Stabsgebäude: {qid: Q41176, de: Gebäude}
+  Jugendheim: {qid: Q41176, de: Gebäude}
+  Saalbau: {qid: Q41176, de: Gebäude}
+  Archivgebäude: {qid: Q41176, de: Gebäude}
+  Amtsgebäude: {qid: Q2519340, de: Verwaltungsgebäude}
+  Finanzamt: {qid: Q2519340, de: Verwaltungsgebäude}
+  Verwaltungsgebäude: {qid: Q2519340}
+  Rathaus: {qid: Q25550691}
+  Bankgebäude: {qid: Q18761864}
+  Geschäftshaus: {qid: Q655686}
+  Doppelwohnhaus: {qid: Q5300041, zurueckstellen: true}
+  Herrenhaus (Bauwerk): {qid: Q1802963, de: Herrenhaus}
+  Schlossgebäude: {qid: Q751876, de: Schloss}
+  Palais: {qid: Q16560, de: Palais}
+  Remise: {qid: Q517820}
+  Schafstall: {qid: Q214252, de: Schafstall}
+  Schweinestall: {qid: Q1651566}
+  Schuppen (Bauwerk): {qid: Q721931, de: Schuppen}
+  Speicher (Bauwerk): {qid: Q1362225, de: Speicher}
+  Silo: {qid: Q213643}
+  Gartenhaus: {qid: Q41176, de: Gartenhaus}
+  Teehaus: {qid: Q4990623}
+  Orangerie: {qid: Q952885}
+  Park: {qid: Q22698}
+  Garten: {qid: Q1107656}
+  Teich: {qid: Q3253281}
+  Friedhof: {qid: Q39614}
+  Grabmal: {qid: Q56055312}
+  Grabstein: {qid: Q203443}
+  Grabstätte: {qid: Q1541002}
+  Erbbegräbnis: {qid: Q1348223}
+  Grabhügel: {qid: Q20529645}
+  Denkmal: {qid: Q4989906}
+  Gefallenendenkmal: {qid: Q575759, de: Kriegerdenkmal}
+  Mahnmal: {qid: Q1885014}
+  Wallanlage: {qid: Q1416685}
+  Festung: {qid: Q57831}
+  Zeughaus: {qid: Q1412205}
+  Kasernengebäude: {qid: Q41176, de: Kasernengebäude}
+  Offizierskasino: {qid: Q48817437}
+  Wachgebäude: {qid: Q98094534}
+  Reithalle: {qid: Q3503155}
+  Gefängnisgebäude: {qid: Q40357, de: Gefängnis}
+  Wassermühle: {qid: Q185187}
+  Windmühle: {qid: Q38720}
+  Mühlengebäude: {qid: Q56822897}
+  Stauwehr: {qid: Q1066997, de: Wehr}
+  Wasserturm: {qid: Q274153}
+  Pumpe: {qid: Q134574}
+  Pumpenhaus: {qid: Q41176, de: Pumpenhaus}
+  Spritzenhaus: {qid: Q65462750}
+  Schmiede: {qid: Q40558}
+  Brauerei: {qid: Q131734}
+  Molkerei: {qid: Q637776}
+  Kran: {qid: Q178692}
+  Tankstelle: {qid: Q205495}
+  Bahnwärterhaus: {qid: Q365627}
+  Empfangsgebäude: {qid: Q1339195}
+  Gasthaus: {qid: Q5526694, zurueckstellen: true}
+  Hotel: {qid: Q27686, zurueckstellen: true}
+  Altenheim: {qid: Q22908}
+  Waisenhaus: {qid: Q160645}
+  Bibliotheksgebäude: {qid: Q856584}
+  Theater (Bauwerk): {qid: Q24354, de: Theatergebäude}
+  Kino (Bauwerk): {qid: Q41253, de: Kino}
+  Toilettenhaus: {qid: Q813966, de: Bedürfnisanstalt}
+  Straße: {qid: Q34442}
+  Platzanlage: {qid: Q174782, de: Platz}
+  Hügel: {qid: Q54050}
+  # bewusst ohne Klasse (keine passende geprüft): Burgstelle, Gewölbekeller, Pflasterung
+  Burgstelle: {qid: "", de: Burgstelle}
+  Gewölbekeller: {qid: "", de: Gewölbekeller}
+  Pflasterung: {qid: "", de: Pflasterung}
+  # Braunschweig (21.12.2026), Labels der QIDs geprüft; Wohnformen zurückgestellt wie Wohnhaus
+  Mehrfamilienhaus: {qid: Q1498804, zurueckstellen: true}
+  Doppelhaus: {qid: Q5300041, zurueckstellen: true}
+  Doppelhaushälfte: {qid: Q7419624, zurueckstellen: true}
+  Reihenhaus: {qid: Q875016, zurueckstellen: true}
+  Häusergruppe: {qid: Q30559599, zurueckstellen: true}
+  Villenanwesen: {qid: Q3950, de: Villa, zurueckstellen: true}
+  Hofanlage: {qid: Q58148376}
+  Grenzstein: {qid: Q921099, de: Grenzstein}
+  Grenzsteine: {qid: Q921099, de: Grenzstein}
+  Brücke (Bauwerk): {qid: Q12280, de: Brücke}
+  Eisenbahnbrücke: {qid: Q1210334}
+  Portal: {qid: Q854429}
+  Platz: {qid: Q174782}
+  Allee: {qid: Q207934}
+  Bastion: {qid: Q81851}
+  Toranlage: {qid: Q53060, de: Tor}
+  Tor: {qid: Q53060}
+  Statue: {qid: Q179700}
+  Fassade: {qid: Q183061}
+  Landwehr: {qid: Q749151}
+  Fabrikgebäude: {qid: Q83405, de: Fabrik}
+  Pavillon (Bauwerk): {qid: Q276173, de: Pavillon}
+  Keller: {qid: Q234852}
+  Mühlengraben: {qid: Q736691}
+  Kopfsteinpflaster: {qid: Q3954715}
+  Jugendherberge: {qid: Q1589077}
+  Grünanlage: {qid: Q22698, de: Grünanlage}
+  Stadtpark: {qid: Q22746}
+  Armenhaus: {qid: Q1929784}
+  Mausoleum: {qid: Q162875}
+  Burg: {qid: Q23413}
+  Stadtmauer: {qid: Q16748868}
+  Bunker (Bauwerk): {qid: Q91122, de: Bunker}
+  Gedenkstätte: {qid: Q5003624}
+  # Hannover (21.12.2026), Labels der QIDs geprüft; Vorgarten und Freifläche gehören zum Haus → zurückgestellt
+  Vorgarten: {qid: Q5505899, zurueckstellen: true}
+  Freifläche: {qid: Q1454188, zurueckstellen: true}
+  Krankenhausgebäude: {qid: Q39364723}
+  Uhr: {qid: Q376}
+  Wohnsiedlung: {qid: Q2282602}
+  Wohnsiedlung (Baukomplex): {qid: Q2282602, de: Wohnsiedlung}
+  Garage: {qid: Q22733}
+  Schornstein: {qid: Q170477}
+  Stützmauer: {qid: Q1076291}
+  Leichenhalle: {qid: Q6451172}
+  Feuerwache: {qid: Q1195942}
+  Pumpwerk: {qid: Q446013}
+  Wehrturm: {qid: Q81917}
+  Parkhaus: {qid: Q13218805}
+  Transformatorenhaus: {qid: Q478986}
+  Bedürfnisanstalt: {qid: Q813966}
+  Tribüne: {qid: Q2067349}
+  Skulptur: {qid: Q860861}
+  Relief (Kunst): {qid: Q245117, de: Relief}
+  Bürogebäude: {qid: Q1021645}

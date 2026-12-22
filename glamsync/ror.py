@@ -10,7 +10,9 @@ Zuordnung nur über Kennungen, nie über Namen:
 
 Felder (Aktion neu | pruefen | bericht | vorhanden):
   P213  ISNI, P3153 Crossref-Funder-ID (nur `preferred` oder eine einzige), P2427 GRID – nur wenn das Item keinen
-        Wert hat und kein anderes Item den Wert trägt; Abweichungen nur im Bericht
+        Wert hat und kein anderes Item den Wert trägt; Abweichungen nur im Bericht. Nennen mehrere ROR-Sätze
+        denselben Wert (ROR hängt ISNIs oft auch an Nachfolger, Träger oder Teilinstitut) oder fiele derselbe
+        Wert im Lauf an mehrere Items, kommt er nur in die Prüfdatei.
   P856  Website mit Linkprüfung wie `websites`; abweichende Websites nur im Bericht
   P571  Gründungsjahr, nur für Items ohne P571; hat die GND des Items ein Gründungsjahr, gilt `gnd-daten` (Bericht)
   P749  übergeordnete Organisation (ROR `parent`) am Kind-Item – nur Prüfdatei, kein P355
@@ -150,15 +152,28 @@ def _strings(e: dict, prop: str) -> list[str]:
     return [v for v in E.values(e, prop) if isinstance(v, str)]
 
 
-def check_id(qid: str, e: dict, rid: str, rec: dict, prop: str, holders: dict[str, list[str]]) -> list[Row]:
+ID_KEYS = {"P213": "isni", "P3153": "fundref", "P2427": "grid"}
+
+
+def shared_values(idx: dict, prop: str) -> dict[str, list[tuple[str, str]]]:
+    """Wert → [(ROR-ID, Name)] für Werte, die mehr als ein nicht zurückgezogener ROR-Satz nennt."""
+    by: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for rid, r in idx.items():
+        if r.get("status") == "withdrawn":
+            continue
+        for v in dict.fromkeys(r.get(ID_KEYS[prop]) or []):
+            if v:
+                by[v].append((rid, r.get("name") or ""))
+    return {v: rs for v, rs in by.items() if len(rs) > 1}
+
+
+def check_id(qid: str, e: dict, rid: str, rec: dict, prop: str, holders: dict[str, list[str]],
+             shared: dict[str, list[tuple[str, str]]] | None = None,
+             item_of: dict[str, str] | None = None) -> list[Row]:
     """P213 / P3153 / P2427 aus dem ROR-Satz."""
     have = _strings(e, prop)
-    if prop == "P213":
-        values, pattern = rec["isni"], ISNI_RE
-    elif prop == "P3153":
-        values, pattern = rec["fundref"], FUNDREF_RE
-    else:
-        values, pattern = rec["grid"], GRID_RE
+    values = rec[ID_KEYS[prop]]
+    pattern = {"P213": ISNI_RE, "P3153": FUNDREF_RE, "P2427": GRID_RE}[prop]
     values = [v for v in values if v]
     if not values:
         return []
@@ -181,7 +196,27 @@ def check_id(qid: str, e: dict, rid: str, rec: dict, prop: str, holders: dict[st
     other = [q for q in holders.get(v, []) if q != qid]
     if other:
         return [Row(qid, prop, v, PRUEFEN, f"Wert schon an {', '.join(other)}", rid)]
+    also = [(r, n) for r, n in (shared or {}).get(v, []) if r != rid]
+    if also:
+        names = ", ".join(f"„{n}“ ({r}" + (f", {(item_of or {})[r]}" if r in (item_of or {}) else "") + ")"
+                          for r, n in also)
+        return [Row(qid, prop, v, PRUEFEN, f"ROR nennt den Wert auch für {names}", rid)]
     return [Row(qid, prop, v, NEU, "", rid)]
+
+
+def mark_repeated_new(rows: list[Row], prop: str) -> None:
+    """Derselbe neue Wert für mehrere Items (z. B. zwei Items mit derselben ROR-ID): alle nur zur Prüfung."""
+    by: dict[str, list[Row]] = defaultdict(list)
+    for r in rows:
+        if r.prop == prop and r.action == NEU:
+            by[r.value].append(r)
+    for rs in by.values():
+        qids = sorted({r.qid for r in rs}, key=lambda q: int(q[1:]))
+        if len(qids) < 2:
+            continue
+        for r in rs:
+            r.action = PRUEFEN
+            r.note = f"derselbe Wert auch für {', '.join(q for q in qids if q != r.qid)} vorgeschlagen (Dublette?)"
 
 
 def check_p571(qid: str, e: dict, rid: str, rec: dict, gnd_years: dict[str, int]) -> list[Row]:
@@ -313,6 +348,20 @@ def iso_codes(wd, countries: list[str]) -> dict[str, str]:
     return out
 
 
+def resolve_redirects(ents: dict[str, dict], idx: dict[str, dict]) -> dict[str, dict]:
+    """Weiterleitungen auflösen: Die API liefert für eine umgeleitete QID das Zielitem (``id``) unter der alten
+    QID. Ergebnis nach Ziel-QID; die Wikidata-Verweise der ROR-Sätze werden auf das Ziel umgeschrieben, sonst
+    gingen Vorschläge an die Weiterleitung, und QuickStatements verwirft sie."""
+    canon = {q: e.get("id", q) for q, e in ents.items()}
+    moved = {q: t for q, t in canon.items() if q != t}
+    if moved:
+        log.info("Weiterleitungen aufgelöst: %s", ", ".join(f"{q}→{t}" for q, t in sorted(moved.items())))
+        for r in idx.values():
+            if any(q in moved for q in r["wikidata"]):
+                r["wikidata"] = list(dict.fromkeys(moved.get(q, q) for q in r["wikidata"]))
+    return {canon[q]: e for q, e in ents.items()}
+
+
 def items_with_ror(wd, country: str) -> set[str]:
     out: set[str] = set()
     for c in [country] + ([GDR] if country == "Q183" else []):
@@ -358,7 +407,7 @@ def run(client, country: str = "Q183", fields: tuple[str, ...] = FIELDS) -> dict
 
     # Pool: Items mit P6782 im Land + Items, die ein ROR-Satz des Landes nennt
     pool = items_with_ror(wd, country) | {q for r in mine.values() for q in r["wikidata"]}
-    ents = {q: e for q, e in E.fetch(client, pool).items() if not e.get("missing")}
+    ents = resolve_redirects({q: e for q, e in E.fetch(client, pool).items() if not e.get("missing")}, idx)
     log.info("Pool %s: %d Items (%d ROR-Sätze im Land)", country, len(ents), len(mine))
     labels = {q: (e.get("labels") or {}).get("de") or (e.get("labels") or {}).get("mul")
               or (e.get("labels") or {}).get("en") or "" for q, e in ents.items()}
@@ -398,8 +447,10 @@ def run(client, country: str = "Q183", fields: tuple[str, ...] = FIELDS) -> dict
                 for v in (idx[rid]["isni"] if prop == "P213" else idx[rid]["fundref"] if prop == "P3153"
                           else idx[rid]["grid"])}
         holders = wd.lookup(prop, cand) if cand else {}
+        shared = shared_values(idx, prop)
         for q, rid in usable.items():
-            rows += check_id(q, ents[q], rid, idx[rid], prop, holders)
+            rows += check_id(q, ents[q], rid, idx[rid], prop, holders, shared, item_of)
+        mark_repeated_new(rows, prop)
 
     # 3. Gründung
     if "P571" in fields:

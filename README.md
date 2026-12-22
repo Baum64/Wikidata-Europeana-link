@@ -104,11 +104,35 @@ Zwischenstände unter `data/` (z. B. `gnd_results_<land>_<datum>.json`) behalten
 Das Land steht seit 28.11.2026 im Namen, damit Läufe für mehrere Länder am selben Tag nebeneinander
 bestehen; ältere Läufe heißen `<datum>_summary.md` usw. (`export-qs` findet sie weiterhin).
 
-Beispiel für eine neue Aussage mit Quellenangabe:
+**Trennzeichen** (seit 20.12.2026): Die Spalten einer QuickStatements-Zeile trennt ein Tabulator, nie „|“
+(`export.write_qs_lines`). Ältere Dateien enthalten noch „|“; QuickStatements versteht beides.
+Beispiel für eine neue Aussage mit Quellenangabe (Leerraum = Tabulator):
 
 ```
-Q170109|P7704|"organisation/4349"|S248|Q234110|S813|+2026-11-15T00:00:00Z/11
+Q170109	P7704	"organisation/4349"	S248	Q234110	S813	+2026-11-15T00:00:00Z/11
 ```
+
+### Kontrolle nach dem Einspielen (`eingespielt`)
+
+```bash
+python -m glamsync eingespielt                                   # alle Dateien von heute
+python -m glamsync eingespielt --datum 2026-12-21,2026-12-22 --muster libris
+python -m glamsync eingespielt --muster P281,iccu --mit-pruefen  # auch von Hand freigegebene Prüfzeilen
+python -m glamsync eingespielt --datum alle                      # alle Ordner unter out/ (170 000 Items, ~2 h)
+python -m glamsync eingespielt --datum alle --cache-minuten 120  # nach Abbruch fortsetzen
+```
+
+Prüft jede nicht auskommentierte Befehlszeile live gegen Wikidata (Cache für diesen Lauf aus) und schreibt nur
+einen Bericht: `<datum>_eingespielt[_<muster>].md` (je Datei) und `.csv` (je Zeile). Versteht Aussagen mit
+Qualifikatoren und Fundstelle, Labels, Beschreibungen und Aliasse, Entfernen (`-Q…`), `CREATE`-Blöcke (über die
+erste Kennung im Block) und `MERGE`, mit Tab oder „|“. Status: `angekommen` (Wert, Qualifikatoren und Fundstelle
+ohne S813), `teilweise`, `fehlt`, `weiterleitung` (QuickStatements verwirft Zeilen an Weiterleitungen; der
+Hinweis nennt das Ziel), `geloescht`, `ungeprueft` (Sitelinks). Eine Datei ohne angekommene Zeile steht unter
+„vermutlich nicht eingespielt“. `--mit-pruefen` zählt die auskommentierten Befehle der Prüfdateien getrennt.
+Unterordner werden mitgelesen (z. B. `eingespielt/`, `bibliotheken/`), Ordner `ersetzt*/` nicht; in der Spalte
+`datei` steht dann der Unterordner davor. Die Items werden in Blöcken zu 2.000 geholt und gleich geprüft, damit auch
+der Gesamtlauf wenig Speicher braucht. `--cache-minuten N` nimmt Wikidata-Antworten aus dem Cache, die jünger als N
+Minuten sind, sodass ein abgebrochener Lauf die schon geholten Items nicht erneut abruft.
 
 ## Abgleichslogik
 
@@ -276,6 +300,56 @@ query.wikidata.org, Pool liegt danach in `data/`):
 | nicht im Register → Löschvorschlag (prüfen) / nur Bericht | 10 / 16 |
 
 Stichprobe: 10 von 10 zufälligen Neuanlage-Vorschlägen ergaben in der Wikidata-Volltextsuche keinen Treffer.
+
+### Italien: vorhandene Items ergänzen (`register-ergaenzen`)
+
+```bash
+python -m glamsync register-ergaenzen --source iccu   # P856, P281, P625, P6375, P131 aus der Anagrafe
+```
+
+Zuordnung nur über die ISIL (P791) am Item; ergänzt wird nur, was ganz fehlt. Telefon und E-Mail werden nicht
+übernommen. Fundstelle: S248 Q19753501, bei Ortsangaben dazu S791; S813 ist das Datum des lokalen Abzugs. Ist der
+ICCU-Server nicht erreichbar, wird der vorhandene Abzug verwendet. Regeln: `glamsync/register_fill.py`.
+
+- Geschlossene oder zusammengelegte Bibliotheken und mehrdeutige ISIL werden übersprungen.
+- Platzhalter-PLZ, die nicht zur Provinz passen („00017 Palermo“), werden mitsamt der Adresse verworfen.
+- Nur auskommentiert: Sammel-PLZ, Widerspruch zu vorhandenen Ortsangaben, unpassender Name, auffälliger Punkt.
+- Websites laufen durch die Linkprüfung von `websites`. Seiten von Schule, Gemeinde oder Träger ohne
+  Bibliotheksbezug, Einträge in Verzeichnissen (BeWeB, Sardegna Biblioteche, OPAC) und Meldungen gehen in die Prüfdatei.
+
+Ergebnis 21.12.2026 (Abzug vom 07.12., 14.853 Items mit ISIL), nichts eingespielt:
+
+| Eigenschaft | neu | pruefen |
+|---|---:|---:|
+| P281 | 643 | 18 |
+| P856 | 262 | 687 |
+| P625 | 121 | 9 |
+| P6375 | 119 | 3 |
+| P131 | 1 | 0 |
+
+### Schweden: vorhandene Items ergänzen (`register-ergaenzen --source libris`)
+
+```bash
+python -m glamsync register-ergaenzen --source libris   # P856, P281, P625, P6375, P131 aus LIBRIS
+```
+
+Wie bei der ICCU, Zuordnung über das Sigel (P13421, ohne Groß-/Kleinschreibung), nur Sätze aus Schweden.
+Fundstelle S248 Q55502519, bei Ortsangaben dazu S13421; S813 ist das Abrufdatum des Gesamtabzugs.
+
+- PLZ in der Form „123 45“; der Anfang muss zur Kommun passen. P131 über den Kommunkod (P525).
+- Ortsprobe bis 50 km vom Kommun-Punkt (Kommuner sind groß).
+- Postfächer („Box 5306“), Liefer- und Rechnungsangaben, „… kommun“ und Gebäude- oder Ortsnamen statt Straße:
+  weder Adresse noch PLZ. Straße ohne Hausnummer („Skolgatan“): Adresse nur zur Prüfung, PLZ direkt.
+
+Ergebnis 22.12.2026 (2.466 Items mit Sigel, 2.312 bearbeitet), nichts eingespielt:
+
+| Eigenschaft | neu | pruefen |
+|---|---:|---:|
+| P281 | 1.917 | 26 |
+| P6375 | 1.804 | 80 |
+| P856 | 135 | 131 |
+| P625 | 26 | 1 |
+| P131 | 17 | 0 |
 
 ### Schweden (LIBRIS Biblioteksdatabasen)
 
@@ -927,7 +1001,7 @@ QuickStatements ergänzen nur:
 
 | Art | Wert |
 |---|---|
-| `Lmul` | das **vorhandene** Label in einer Landessprache: Amtssprachen des Staates (P37 → P424, `no` → `nb`/`nn`), dazu Regionalsprachen (`REGIONAL` in `glamsync/labels.py`: z. B. ca/eu/gl in Spanien, de/fr/fur in Italien, hsb/dsb/fy/nds in Deutschland, se in Skandinavien). Nicht, wenn das Item schon ein deutsches **und** ein französisches Label hat (seit 05.12.2026; Len bleibt dann möglich). |
+| `Lmul` | das **vorhandene** Label in einer Landessprache: Amtssprachen des Staates (P37 → P424, `no` → `nb`/`nn`), dazu Regionalsprachen (`REGIONAL` in `glamsync/labels.py`: z. B. ca/eu/gl in Spanien, de/fr/fur in Italien, hsb/dsb/fy/nds in Deutschland, se in Skandinavien). Nicht, wenn das Item schon ein deutsches **und** ein französisches Label hat (seit 05.12.2026) oder Labels in mindestens **drei europäischen Sprachen** (`skip_lmul`, seit 21.12.2026; Türkisch zählt nicht); Len bleibt dann möglich. Gilt für alle Lmul-Erzeuger. |
 | `Len` | der offizielle englische Name (P1448, Sprache en). Sonst der englische Name der verknüpften Europeana-Organisation, wenn Europeana auch einen Namen in der Landessprache führt oder der Name schon englischer Alias ist. Verknüpft heißt: P7704 in Wikidata, sonst die einzige sameAs-QID; ein Europeana-Name muss einem Label oder Alias gleichen. |
 
 Es entstehen keine eigenen Übersetzungen. Nur in den Bericht
@@ -1323,7 +1397,8 @@ Quellen sind unter „Türkei: Register und Listen“ beschrieben.
 - **Lmul:** Für Items ohne mul-Label wird das türkische Label vorgeschlagen, wenn es genau einen
   lateinischen Namen in der Landessprache gibt. Anders als bei `labels --source wikidata` gilt das auch
   für Items mit en-Label.
-  - Kein Lmul, wenn das Item schon ein deutsches und ein französisches Label hat (wie bei `labels`).
+  - Kein Lmul, wenn das Item schon ein deutsches und ein französisches Label hat oder Labels in mindestens drei
+    europäischen Sprachen (wie bei `labels`).
   - In die Prüfdatei kommen Namen mit Klammer, mehrteilige Namen ganz in Großbuchstaben und
     fehlerhafte Labels.
   - Klammern werden nicht aufgelöst: Türkisch steht der Ort vorn („Bergama Müzesi (İzmir)“).
@@ -1379,6 +1454,65 @@ Quellen sind unter „Türkei: Register und Listen“ beschrieben.
 sind vor allem „Item ist zugleich Bauwerk“ (Museen 83, Bibliotheken 36, Archive 1), „mehrere Orte“
 (48) und „keine Provinz über P131“ (17). Bibliotheken ohne Ort haben meist gar kein P131.
 Nichts davon ist eingespielt.
+
+### Kreise, Dörfer und Mahalle: Dde und Lmul (`--teile kreise,doerfer`)
+
+```bash
+python -m glamsync tuerkei --teile kreise,doerfer                     # Dde und Lmul
+python -m glamsync tuerkei --teile kreise,doerfer --orte-teile lmul   # nur Lmul
+python -m glamsync tuerkei --teile mahalle                            # Mahalle (Q17051044): Dde und Lmul
+```
+
+Pool sind Items mit P31 = Bezirk in der Türkei (Q1147395) bzw. Köy (Q1529096), Dateien mit `Q43-kreise`
+bzw. `Q43-doerfer` im Namen. Regeln in `glamsync/turkey_places.py`.
+
+- **Kreis:** „Landkreis in der Provinz X, Türkei“. Ist das Item zugleich die Stadt (Kleinstadt, Stadt …),
+  heißt es „Stadt und Landkreis in der Provinz X, Türkei“, wie in der deutschsprachigen Wikipedia.
+- **Dorf:** „Dorf im Landkreis Y, Provinz X, Türkei“. Der Kreis ist der nächste Bezirk über P131. Zeigt
+  P131 auf die Stadt des Kreissitzes, gilt der Kreis gleichen Namens in derselben Provinz (bei 2.543
+  Dörfern). Der Kreisname steht ohne „ilçesi“ und Klammerzusatz. Ohne Kreis, mit genau einer Provinz:
+  „Dorf in der Provinz X, Türkei“.
+- **Mahalle** (Q17051044) wie Dörfer: „Mahalle im Landkreis Y, Provinz X, Türkei“. „Stadtteil“ passt nicht,
+  viele Mahalle sind ehemalige Dörfer. Läuft `mahalle` ohne `kreise`, werden die Kreise trotzdem als Orte
+  geladen (für Kreisstadt → Kreis), aber nicht beschrieben.
+- **Geändert werden nur** fehlende und bloß allgemeine Beschreibungen („Ein Dorf in der Türkei“,
+  „Siedlung in der Türkei“). Genauere wie „Ort in Araban, Provinz Gaziantep, Türkei“ bleiben.
+- **`vereinheitlichen`** (nur Kreise): Die Provinz steht schon da, aber ohne Land oder in anderer Form
+  („Distrikt von Kayseri“). Diese Datei ist eine Stilfrage und kann wegbleiben.
+- **Prüfdatei:** zugleich Kreis und Dorf, mehrere Kreise oder Provinzen, aufgelöst (P576), Label +
+  Beschreibung doppelt (meist gleichnamige Items im selben Kreis, also mögliche Dubletten).
+
+| Lauf 19.12.2026 | neu | schärfen | vereinheitlichen | Provinz | prüfen | sonst |
+|---|---:|---:|---:|---:|---:|---|
+| Kreise (1.055) | 449 | 7 | 381 | – | 5 | 13 ohne Provinz, 200 unverändert |
+| Dörfer (19.395) | 1.489 | 1.788 | – | 146 | 10 | 105 ohne Provinz, 15.857 unverändert |
+| Mahalle (27.980) | 13.155 | 288 | – | 818 | 109 | 526 ohne Provinz, 13.084 unverändert |
+
+**Lmul** wie bei den Museen: das türkische Label, wenn das Item weder ein mul-Label noch schon ein de- und
+ein fr-Label hat. In die Prüfdatei kommen Namen mit Klammer („Efeler (ilçe)“), mit „ilçesi“ („İbradı
+ilçesi“, oft ein zweites Item neben dem der Stadt), mit Komma („Tarlacık, Afşin“) und mehrteilige Namen
+in Großbuchstaben. Die meisten Kreise, Dörfer und Mahalle haben schon ein mul-Label.
+
+| Lmul, Lauf 19.12.2026 | neu | prüfen | nur Hinweis | übersprungen (de + fr) |
+|---|---:|---:|---:|---:|
+| Kreise | 11 | 57 | 22 (meist ohne Label) | 29 |
+| Dörfer | 406 | 8 | 11 (ohne Label) | 904 |
+| Mahalle (27.980) | 126 | 2 | – | 8 |
+
+Nichts davon ist eingespielt.
+
+### Einwohnerzahlen der Mahalle und Dörfer (`tuerkei-einwohner`)
+
+```bash
+python -m glamsync tuerkei-einwohner                           # neueste Datei unter data/einwohner/tr/, nur Mahalle
+python -m glamsync tuerkei-einwohner --teile mahalle,doerfer --file <datei.xlsx>
+```
+
+P1082 aus der TÜİK-Datei „favori raporlar“ (ADNKS). Die Datei wird von Hand abgelegt; direkt ladbar war am 21.12.2026
+nur der Stand 31.12.2021 (`https://www.tuik.gov.tr/indir/duyuru/favori_raporlar.xlsx`). Laut
+[Yasal Uyarı](https://www.tuik.gov.tr/Kurumsal/Yasal_Uyari) ist die Wiederverwendung mit Quellenangabe ohne
+Genehmigung erlaubt (kein CC0). Zuordnung nur über P12883 (Mahalle) bzw. P13588 (Dorf), Name als Gegenprobe;
+Männer/Frauen als P1540/P1539. Regeln und Status: `glamsync/population_tr.py`. Altes `.xls` vorher als `.xlsx` speichern.
 
 ## Naturwissenschaftler: Sichtbarkeitslücken in Wikidata (`scientists`)
 
@@ -1865,7 +1999,9 @@ nicht die API. Er liegt unter `data/scientists/quellen/ror/<datum>/` (gemeinsam 
 Ein ROR-Satz gilt für ein Item nur über Kennungen: P6782 am Item oder, für neue P6782, die Wikidata-Kennung im
 ROR-Satz (`institutions.ror_check`). Namen werden nicht verglichen. Pool: Items mit P6782 und P17 = Land
 (DE auch DDR) sowie Items, die ein ROR-Satz des Landes nennt. Items mit mehreren ROR-IDs oder einem
-`withdrawn`-Satz bekommen keine Feldvorschläge.
+`withdrawn`-Satz bekommen keine Feldvorschläge. Nennt ein ROR-Satz eine QID, die inzwischen eine Weiterleitung
+ist, gilt das Zielitem (seit 22.12.2026; vorher gingen solche Zeilen an die Weiterleitung, und QuickStatements
+verwarf sie – Nachtrag in `out/2026-12-22/…_ror_weiterleitungen_neu_…` und `…_ror_Q43_nachtrag_neu_…`).
 
 | Feld | Eigenschaft | Regel |
 |---|---|---|
@@ -1881,6 +2017,344 @@ ROR-Satz (`institutions.ror_check`). Namen werden nicht verglichen. Pool: Items 
 Fundstelle: `S248 Q110235640` (Research Organisation Registry) + `S6782 <ROR-ID>` + `S813`; bei P6782 selbst
 ohne S6782. Abweichungen zwischen Wikidata und ROR stehen nur im Bericht `…_ror_<land>_bericht.csv`.
 Die Übersicht steht in `…_ror_<land>.md`.
+
+## Unternehmen ↔ GLEIF (`unternehmen`, EU)
+
+```bash
+python -m glamsync unternehmen                         # Standard: --country Q183
+python -m glamsync unternehmen --country Q35,Q40 --bezug wissenschaft --felder P1448,P749
+python -m glamsync unternehmen --country Q183 --limit 200   # Trockenlauf
+python -m glamsync unternehmen --country Q43 --namensuche   # Türkei, auch Name + Sitz (Prüfdatei)
+```
+
+Pool je Land (P17): Unternehmen (P31 unter Q4830453, Q783794 oder Q6881511; ohne Hochschulen,
+Bildungseinrichtungen und Behörden) mit mindestens einem Bezug: `wissenschaft` (P6782 oder P5785), `technik`
+(P452 unter einer Technikbranche, `companies.TECH_ROOTS`) oder `glam` (P137/P127 eines Museums, Archivs oder
+einer Bibliothek) oder `kennung` (ISIN P946 oder BIC P2627). Grundlage ist GLEIF (CC0, ohne Key): Level 1 über die API (100 LEIs je Anfrage, 1 Anfrage/s),
+die direkte Mutter aus der Golden Copy der Beziehungen (`data/gleif/`, ~25 MB, höchstens wöchentlich neu).
+Zuordnung nur über Kennungen: LEI (P1278) am Item oder die Registernummer des Landes (`companies.REGISTRY`:
+DK, FR, NL, BE, SE, FI, CZ, PL, AT), dazu ISIN und BIC über die Zuordnungsdateien von GLEIF
+(ISIN ↔ LEI mit ANNA, BIC ↔ LEI mit SWIFT; `data/gleif/`, höchstens wöchentlich neu). Mit `--namensuche`
+zusätzlich Name + Sitz, nur als Prüfdatei. Items mit mehreren LEIs bekommen keine Feldvorschläge.
+
+| Feld | Eigenschaft | Regel |
+|---|---|---|
+| LEI | P1278 | über die Registernummer, genau ein GLEIF-Satz im Land, kein anderes Item mit der LEI, ein gemeinsames Namenswort; sonst Prüfdatei |
+| LEI | P1278 | über ISIN/BIC: alle Kennungen des Items führen zu genau einer LEI, Sitz laut GLEIF im Land, kein anderes Item mit der LEI, ein gemeinsames Namenswort; sonst Prüfdatei |
+| LEI | P1278 | `--namensuche`: GLEIF-Volltextsuche im Land ohne Fonds; Namenskern ohne Rechtsform (auch „Anonim Şirketi“, „Türk Anonim Şirketi“) enthält den eines Labels/Alias/P1448 oder umgekehrt, Stadt (Rechts- oder Hauptsitz) gleich P159 oder einem Ort darüber; bei mehreren der mit den wenigsten zusätzlichen Wörtern. Immer nur Prüfdatei; mehrere gleich gute Kandidaten oder anderer Sitz → Bericht |
+| rechtlicher Name | P1448 | nur ohne P1448 am Item; Sprache von GLEIF, sonst Landessprache (nicht BE/LU/FI); Wörter ab 5 Buchstaben in Großbuchstaben → nur mit gleich lautendem Label/Alias, sonst Prüfdatei; Namensänderung laut GLEIF → neuer Name mit P580, früherer mit P582 (Prüfdatei) |
+| Rechtsform | P1454 | über den ELF-Code (P10421), nur wenn genau ein Item den Code trägt |
+| Mutter | P749 | direkte Konsolidierung (IS_DIRECTLY_CONSOLIDATED_BY, aktiv), Mutter-LEI an genau einem Item; P361 auf dieselbe Mutter oder Beziehung nicht PUBLISHED → Prüfdatei |
+| Auflösung | P576/P1366 | Unternehmen bei GLEIF INACTIVE → nur Prüfdatei, Nachfolger über die Nachfolge-LEI |
+| Land | P17 | nur Bericht, wenn der Sitz laut GLEIF in einem anderen Land liegt |
+
+Abgelaufene LEIs (LAPSED) liefern nur Prüfvorschläge, DUPLICATE/ANNULLED keine. Fundstelle: `S248 Q55259097`
+(Global LEI Index) + `S1278 <LEI>` + `S813`; bei P1278 selbst ohne S1278. Bericht `…_unternehmen_<land>_bericht.csv`,
+Übersicht `…_unternehmen_<land>.md`.
+
+**Türkei (Lauf 19.12.2026, `--country Q43 --namensuche`).** Eine Property für die Handelsregister- oder
+MERSİS-Nummer gibt es in Wikidata nicht. Pool 305 Unternehmen, 31 mit LEI. P1278: 1 neu (über ISIN/BIC),
+16 Prüffälle über Name + Sitz (u. a. Tofaş, Roketsan, Baykar, Türksat; 5 davon LAPSED), 7 nur Bericht.
+P1448: 1 neu, 25 Prüffälle (GLEIF schreibt meist Großbuchstaben); P749: 1 neu. Nichts eingespielt.
+
+## Umsatz und Mitarbeiterzahl aus ESEF (`kennzahlen`, EU)
+
+```bash
+python -m glamsync kennzahlen                          # Standard: --country Q35
+python -m glamsync kennzahlen --country Q34,Q33,Q142 --felder P2139
+python -m glamsync kennzahlen --country Q35 --alle     # alle Items des Landes mit LEI, nicht nur der Unternehmen-Pool
+python -m glamsync kennzahlen --country Q35 --limit 15 # Trockenlauf
+```
+
+Quelle sind die ESEF-Jahresfinanzberichte börsennotierter Unternehmen bei filings.xbrl.org (XBRL International,
+offene API ohne Key, ~28.000 Berichte ab Geschäftsjahr 2020). Für Deutschland liegen dort keine Berichte vor. Die
+Berichtsliste wird je Kalenderwoche einmal geladen; von jedem Bericht wird nur ein Auszug gecacht.
+Zuordnung allein über die LEI (P1278): Pool wie bei `unternehmen` (oder `--alle`), Items mit genau einer LEI,
+die kein anderes Item trägt. Je Item zählt der neueste Jahresbericht; Zwischenberichte (Quartal, Halbjahr,
+9 Monate) werden übersprungen. Es zählen nur Fakten ohne Dimension, also Konzernwerte. Ein mitgezeigtes 4. Quartal macht einen Bericht nicht zum
+Zwischenbericht, ein Halbjahres- oder 9-Monats-Zeitraum schon.
+
+| Feld | Eigenschaft | Regel |
+|---|---|---|
+| Umsatz | P2139 | `ifrs-full:Revenue`, sonst `RevenueFromContractsWithCustomers`; 12 Monate bis Geschäftsjahresende, Berichtswährung als Einheit; neu, wenn das Item für den Jahrgang keinen und keinen neueren Wert hat; Sprung > Faktor 5 gegenüber dem Vorjahr im selben Bericht oder andere Währung als beim jüngsten Wert am Item → Prüfdatei (Emittenten zeichnen die Währung teils falsch aus) |
+| Mitarbeiter | P1128 | nur, wenn der Bericht eine Zahl trägt (selten, z. B. ESRS `NumberOfEmployeesHeadCount`) → immer Prüfdatei |
+
+Qualifikator `P585` = Geschäftsjahresende; Fundstelle `S854 <Bericht>` + `S813`. Gleicher Jahrgang mit gleichem
+Wert (±0,5 %) → vorhanden; anderer Wert oder andere Währung im gleichen Jahrgang oder ein neuerer Jahrgang → nur
+Bericht. Hat ein älterer Wert den Vorzugsrang, steht das im Bericht: QuickStatements setzt keine Ränge.
+
+Zugehörigkeit und Plausibilität (die LEI im Bericht ist nicht immer die des Berichtenden):
+
+| Prüfung | Beispiel | Folge |
+|---|---|---|
+| Name im Bericht passt weder zum Item noch zum GLEIF-Namen | EVN AG unter der LEI eines Einreichungsdienstleisters | nur Bericht |
+| Name im Bericht passt zu GLEIF, nicht zum Item | Quadient am Item „Neopost“ | Prüfdatei |
+| Name im Bericht ist der der direkten Mutter laut GLEIF | SPIE SA unter der LEI von SPIE Operations | nur Bericht |
+| Gewinn / Ergebnis je Aktie ≥ 100-mal die Aktienzahl und > 10 Mrd. Aktien (ohne Aktienzahl: > 100 Mrd.) | Zest S.p.A.: Euro als Tausend Euro ausgezeichnet | Prüfdatei |
+| Umsatz < 5 Mio. EUR und Gewinn / Ergebnis je Aktie < 100.000 Aktien | Ferro, Delko: Tausend als Einheiten | Prüfdatei |
+| Umsatz < 5 Mio. EUR, Ergebnis je Aktie > 100 EUR | Brunello Cucinelli 2025: 188.000 EUR Umsatz | Prüfdatei |
+
+Bericht `…_kennzahlen_<land>_bericht.csv`, Übersicht `…_kennzahlen_<land>.md`.
+
+Für später vorgemerkt: dänische Jahresabschlüsse über Virk (`distribution.virk.dk/offentliggoerelser`, offen,
+XBRL) – auch für nicht börsennotierte Firmen Umsatz und durchschnittliche Beschäftigtenzahl, Konzern- und
+Einzelwerte getrennt.
+
+## Baudenkmale und GLAM einer Gemeinde in Niedersachsen (`denkmale`)
+
+```bash
+python -m glamsync denkmale                          # Standard: Wolfenbüttel (Q4122), Teile denkmale + glam, mit OSM
+python -m glamsync denkmale --gemeinde Q4122 --ohne-osm   # ohne Overpass-Abfrage
+python -m glamsync denkmale --teile glam             # nur ISIL-Einrichtungen
+python -m glamsync denkmale --keine-neuanlage        # ohne CREATE-Vorschläge
+python -m glamsync denkmale --gemeinde Q2773 --ids-from oai   # Braunschweig: Startliste aus dem OAI-Abzug
+```
+
+Konzept und Lückenanalyse: [docs/konzept_wolfenbuettel.md](docs/konzept_wolfenbuettel.md).
+
+**IDs:** alle Zeilen der Wikipedia-Listen „Liste der Baudenkmale in <Gemeinde>(-Ortsteil)“ und der
+Ensembleseiten aus der Navigationsleiste der Gemeinde. Dazu kommen die Gruppen, auf die die Datensätze verweisen,
+und IDs, die nur OSM kennt (`heritage:ref`/`ref:nld`). **Sachangaben:** DenkXweb-Datensätze des Denkmalatlas (ADABweb-ID →
+UUID über die Weiterleitung, dann `metsresolver`). Gelesen werden nur die CC0-Metadaten, nie Beschreibung oder
+Begründung (CC BY-SA). Koordinaten werden ohne Zusatzpaket von UTM 32N umgerechnet (`glamsync/geo.py`). Der erste
+Lauf braucht rund 20 Minuten (1 Abruf/s), danach kommt alles aus dem Cache.
+
+**Gemeinden ohne IDs in den Listen (Braunschweig, seit 21.12.2026):** Braunschweig hat 21 Teillisten
+„Liste der Kulturdenkmale im Stadtbezirk …“ in der Vorlage `Denkmalliste1`, deren Feld `Nummer` (ADABweb-ID) fast
+immer leer ist. `--ids-from auto` (Standard) nimmt dann zusätzlich den OAI-PMH-Vollabzug des Denkmalatlas:
+~123.000 Kurzsätze (UUID, Kreis, Gemeinde, Ortsteil, Anschrift, Name, Bautyp) in
+`data/denkmalatlas/oai_dc.json`, 30 Tage wiederverwendet (erster Abzug ~50 Minuten). Gefiltert wird nach Gemeinde,
+bei kreisfreien Städten nach Kreis („Stadt Braunschweig (kreisfrei)“, dort ist `municipality` der Stadtteil),
+endgültig nach `jointCommunity`. In den Kreisen heißen Stadtteile teils wie eigene Gemeinden (Hannover: Linden, Döhren,
+List); `altgemeinden` holt je Gemeindename einen Datensatz und prüft dessen `jointCommunity`.
+
+Listenzeilen ohne ID werden streng zugeordnet (`assign_rows`, unabhängig von der Zeilenreihenfolge): gleiche
+Anschrift mit Hausnummer und passender Bautyp; ohne Hausnummer nur bei verwandtem Namen. Im Zweifel bleibt die Zeile
+unzugeordnet, denn an ihr hängen Bild, Artikel und Commons-Kategorie. Die erste, lockere Fassung hatte in
+Braunschweig sechs falsche Bilder geliefert.
+
+**Zuordnung** (ein Item gehört höchstens zu einer ID):
+
+| Status | Regel |
+|---|---|
+| vorhanden | P7900 steht schon in Wikidata |
+| sicher | Liste nennt das Item (`Wikidata=`, Artikel), Ensembleseite ↔ Gruppe (Mehrheit der Zeilen), OSM `heritage:ref` + `wikidata`, oder Item in der Denkmalfläche und Name/Adresse passt |
+| pruefen | ≤ 30 m und Name oder Adresse passt; OSM-Objekt in der Fläche mit gleicher Anschrift trägt `wikidata` (verhindert Dubletten wie Kanzleigebäude ↔ Neue Kanzlei); sichere Fälle mit Haken: Einrichtung statt Gebäude, Gruppe ↔ Item ohne Ensembleklasse, Artikel-Link mit anderem Namen > 50 m, Freifläche (Park, Mauer …) mit Gebäude-Item, ein Item für mehrere IDs |
+| kein_item | sonst |
+
+Kandidaten müssen eine Bauwerks-/Denkmalklasse haben. Einrichtungen (Organisation) bekommen kein P7900; ihr
+Gebäude-Item braucht es. Ensembles passen nur zu Gruppen. Ortsnamen zählen beim Namensvergleich nicht. Die
+Adresse passt auch bei kleinen Schreibunterschieden, wenn die Hausnummer gleich ist („Reichstraße 3“ ↔ „Reichsstraße 3“).
+
+`doubt_reasons` stuft sichere Treffer auf „pruefen“ herab: Stolperstein, Stadt- oder Gedenktafel statt Bauwerk,
+Hausnummer im Label ungleich Anschrift, Atlasname nennt nur einen Teil, Artikel-Link mit anderem Namen.
+
+**Ergänzungen** an zugeordneten Items, nur wo die Eigenschaft fehlt:
+
+- P7900.
+- P1435 = Q126050321 (Baudenkmal in Niedersachsen) mit P2868 (Bautyp aus
+  [config/denkmal_typen.yaml](config/denkmal_typen.yaml)), P1013 (Bedeutungen) und P1810 (Name im Atlas).
+- P625, P361 (Gruppen-Item), P18 und P373 (aus der Liste, nur wenn auf Commons vorhanden).
+- P6375 „Straße Nr., Gemeinde“ ohne PLZ, nur mit Hausnummer.
+- P131: das Ortsteil-Item, sonst die Gemeinde. Ist P131 schon die Gemeinde, obwohl ein Ortsteil bekannt ist, steht
+  das Korrekturpaar in `…_P131_<Q>_ortsteil_pruefen`.
+- P571 nur bei einem einzelnen Jahr (fast alle Datierungen sind Spannen oder leer).
+
+Jede Aussage trägt `S248 Q82981060 | S7900 | S813`.
+
+**OSM-Kennung** (Node P11693, Way P10689, Relation P402; Nutzer 20.12.2026), nur für Items ohne jede OSM-Kennung:
+
+- Quelle ist die Verknüpfung aus OSM selbst (`wikidata=Q…`, genau ein Objekt). Das gilt für alle Items der Gemeinde,
+  auch Einrichtungen, Schulen und Straßen, wenn OSM-Objekt und Item-Punkt höchstens 300 m auseinanderliegen.
+- Für Denkmale und Neuanlagen gilt das Objekt mit `heritage:ref`/`ref:nld` = ID. Sonst zählt das einzige Objekt
+  mit gleicher Anschrift in der Denkmalfläche, das auch zu keinem anderen Denkmal passt.
+- Aus OSM wird nichts weiter übernommen (ODbL).
+
+**Neuanlage** (auskommentiert, `…_CREATE_<Q>_denkmale_partNN.txt`): nur Einzeldenkmale ohne Item mit Bild auf
+Commons oder Artikel (Nutzerentscheidung 20.12.2026). Kirchen und öffentliche Bauten stehen zuerst. Wohnhäuser
+und Gastronomie (in [config/denkmal_typen.yaml](config/denkmal_typen.yaml) `zurueckstellen: true`) stehen in
+`…_CREATE_<Q>_denkmale_zurueckgestellt`, außer sie haben einen Wikipedia-Artikel.
+
+- Label (Konvention 20.12.2026): Die Beschreibung lautet „<Bautyp> in <Ortsteil, Gemeinde>, Deutschland“.
+  Reihenfolge:
+  1. Eigenname des Objekts („St. Petrus und Paulus“); besteht er aus einem Wort, kommt die Anschrift dazu
+     („Feierabendhaus Leibnizstraße 6“, „Beamtenwohnhaus Ziegenmarkt 11“), der Name allein wird Alias;
+  2. Commons-Kategorie der Listenzeile, wenn sie nur zu diesem Vorschlag gehört oder den Bautyp nennt und keine
+     bloße Anschrift ist („Hauptfriedhof Wolfenbüttel“);
+  3. meint der Atlasname die ganze Anlage: „<Bautyp> <Anlagenname>“ („Torhaus Friedhof Wolfenbüttel“,
+     „Herrenhaus Gut Groß Stöckheim“, „Erweiterungsbau Realschule“);
+  4. „<Bautyp> <Ort>“ („Kirche Leinde“, „Rathaus Wolfenbüttel“), aber nur wenn spezifisch: kein weiteres
+     Einzeldenkmal desselben Bautyps im Ort (gezählt über alle Atlas-Datensätze, nicht nur die Vorschläge) und
+     kein Item der Gemeinde mit diesem Label;
+  5. sonst „<Bautyp> <Anschrift>“ („Torhaus Am Herzogtore 5“, „Wohnhaus Kornmarkt 5“).
+- Kein Eigenname sind: der Bautyp selbst, abgekürzte Namen („ehem. Kommisse d. Heinrichst.“, wird Alias),
+  Anschriften („Krumme Straße 20“) und Teilbezeichnungen („linker Bauteil“). Anführungszeichen und spitze
+  Klammern fallen weg, „Dom.“ → „Domäne“.
+- Eindeutig muss Label + Beschreibung sein; bleibt ein Doppel, kommt die Anschrift dazu („Hofbeamtenhaus
+  Harzstraße 27“), sonst der Atlasname oder die ADABweb-ID in Klammern.
+- Hat ein Item der Gemeinde schon denselben Namen (oft ohne Koordinate, daher räumlich nicht gefunden), geht der
+  Vorschlag nach `…_CREATE_<Q>_denkmale_dublette_pruefen`.
+- P373 nur, wenn die Kategorie nicht die ganze Anlage meint (siehe Label).
+- Abschnittslinks der Liste („Salzdahlum#Kloster …“) zählen nicht als Artikel.
+
+**GLAM-Teil** (`glamsync/glam_gemeinde.py`): ISIL-Verzeichnis der Gemeinde ↔ Wikidata.
+
+- ISIL fehlt, aber ein Item der Gemeinde hat (fast) denselben Namen → P791 zur Prüfung, dazu Lde, falls das Item
+  kein de-/mul-Label hat. Ausnahme: Museums-ISIL (DE-MUS-…) an einem Item, das bisher nur eine Bibliotheks- oder
+  Archiv-ISIL hat → zweite P791 direkt (`…_P791_<Q>_glam_neu`, Fall HAB).
+- ISIL ohne Item → CREATE-Vorschlag.
+- ISIL-Standort in einer anderen Gemeinde als P131 → Prüfdatei mit Löschzeile.
+- Einrichtung liegt in der Fläche eines Baudenkmals mit Item → P276 zur Prüfung.
+
+### Ergebnis Wolfenbüttel (Lauf 20.12.2026, nichts eingespielt)
+
+1.315 Listenzeilen auf 21 Seiten. Im Denkmalatlas 1.390 Datensätze, davon 104 Gruppen; 3 IDs aus den Listen gibt
+es dort nicht (3386317, 33865960, 33894572). Vorhanden 7, sicher 22, pruefen 16, kein Item 1.344, andere Gemeinde 1
+(Elm-Asse).
+
+- Sicher: 22 × P7900, 15 × P1435, 9 × P361, 6 × P6375, 1 × P18, 1 × P571; OSM-Kennungen 10 × P11693,
+  22 × P10689, 3 × P402.
+- Die Prüfdatei enthält vor allem Einrichtungen mit dem Gebäude im selben Item: HAB, Lessinghaus,
+  Samson-Schule, JVA. Als Einrichtung gilt nur ein Item mit einer Klasse, die Organisation und nicht zugleich
+  Bauwerk ist (das Zeughaus ist deshalb sicher).
+- 11 Ortsteil-Korrekturen (Kirchen in Adersheim, Ahlum, Halchter …).
+- Neuanlagen: 30 Vorschläge (Kirchen, Denkmäler, Torhäuser, öffentliche Bauten; 3 davon mit OSM-Kennung),
+  dazu 508 zurückgestellt (Wohnhäuser; 173 davon mit OSM-Kennung) und 2 Dublettenverdachte (Martinskapelle
+  Q105281286, Empfangsgebäude ↔ Bahnhof Q19274524).
+- 4 Zuordnungen nur über OSM-Anschrift zur Prüfung: Filmpalast, Bankhaus Seeliger, Neue Kanzlei,
+  Ostfalia-Bibliothek.
+- GLAM: 11 ISIL verknüpft.
+  - HAB-Museums-ISIL DE-MUS-162514 als zweite P791 an Q663820.
+  - Gärtnermuseum (Q138673960) → P791 + Lde; NLA-Dienstbibliothek zur Prüfung.
+  - Bürger Museum und Stadtbücherei → CREATE.
+  - Heimathaus Schladen (Q76636534) → P131 Wolfenbüttel falsch.
+- Stadt- und Kreisarchiv (Q134613969, Q134613965) sind Deposita im Landesarchiv, keine Einrichtungen: kein P131
+  vorgeschlagen.
+- Q32762414 ist ein zweites Item „Wolfenbüttel“ (Ort) neben Q4122 – Dublettenverdacht, nicht bearbeitet.
+
+### Ergebnis Braunschweig (Lauf 21.12.2026, eingespielt und korrigiert)
+
+584 Listenzeilen auf 21 Seiten, nur 29 mit ID; 227 der 555 übrigen zugeordnet (nach der Verschärfung). Im Denkmalatlas
+1.732 Datensätze (1.625 aus dem OAI-Abzug). Zahlen unten: erster Lauf, vor der Korrektur.
+
+- Korrektur: 5 falsche P7900 mit den daran hängenden Angaben und 6 falsche Bilder über eine Löschdatei
+  entfernt (19 Zeilen, geprüft).
+- Neu für vorhandene Items: 39 × P7900, 37 × P1435, 109 × P571, 250 × P6375, 10 × P361, 7 × P625, 2 × P18;
+  OSM-Kennungen 439 × P10689, 39 × P11693, 25 × P402 (meist über das wikidata-Tag in OSM).
+- Neuanlagen: 23 Vorschläge, dazu 44 zurückgestellt (Wohnformen). „Torhaus Humboldtstraße 2“ liegt 19 m neben
+  „Torhäuser Fallersleber Tor“ (Q118206181) und fehlt deshalb in der einspielbaren Fassung (22).
+- 34 Bautypen neu in `config/denkmal_typen.yaml` (Mehrfamilienhaus, Doppelhaus, Reihenhaus, Häusergruppe,
+  Villenanwesen zurückgestellt); ~120 seltene Typen ohne Klasse (ohne P2868, bei Neuanlage ohne P31).
+- Label-Regeln ergänzt: Kürzel aus Großbuchstaben („WL Mühlengraben“) gelten als Abkürzung, ein führendes
+  „ehemalige(s)“ entfällt im Label (bleibt Alias), „Bautyp Stadt“ nur, wenn auch in den Ortsteilen kein weiteres
+  Denkmal dieses Typs steht.
+
+### Ergebnis Hannover (Lauf 21.12.2026, nichts eingespielt)
+
+6.381 Datensätze, 2.712 Listenzeilen (1.888 mit ID, 360 weitere zugeordnet). Vorhanden 3.523, sicher 42,
+pruefen 102, kein Item 2.711, andere Gemeinde 3. Die Dateien sind von Hand nachgeprüft:
+
+- Acht „sichere“ Zuordnungen und sechs Items mit falschem Ort oder falscher Hausnummer entfernt.
+- `P7900_Q1715_vorhandene_frei`: 11 Denkmale, für die der Lauf eine Neuanlage vorschlug, die aber unter anderem Namen
+  schon ein Item haben. **Das Kommando erkennt solche Dubletten (anderer Name, wenige Meter entfernt) nicht selbst.**
+- `CREATE_Q1715_denkmale_frei`: 18 der 140 Vorschläge. Der Rest sind meist Nebengebäude, Mauern, Fälle ohne P31 und
+  rund 40 Gräber des Stadtfriedhofs Stöcken, deren Labels nur aus Anschrift und Abteilung bestehen.
+- GLAM: 22 ISIL ohne Item (nur Vorschläge). DE-89-15 und DE-89-16 haben wohl schon Items ohne ISIL
+  (Q101426633, Q101426632).
+
+### Schleswig-Holstein und Saarland (seit 22.12.2026)
+
+```bash
+python -m glamsync denkmale --gemeinde Q1707   # Kiel
+python -m glamsync denkmale --gemeinde Q1724   # Saarbrücken
+```
+
+Das Bundesland ergibt sich aus der P131-Kette der Gemeinde. Ohne Denkmalatlas kommen die Denkmale aus den
+Wikipedia-Listen (`wplisten.fetch_land`, Vorlagen „Denkmalliste Schleswig-Holstein Tabellenzeile“ und „Denkmalliste
+Saarland Tabellenzeile“, mit Teillisten aus Navigationsleiste bzw. Übersichtsseite). Übernommen werden nur
+Sachangaben: Nummer, Bezeichnung, Anschrift, Koordinate, Jahr (Schleswig-Holstein: zweites Feld der Beschreibung,
+Saarland: `Datierung`), Begründung (→ P1013), Bild, Commons-Kategorie, Artikel – kein Beschreibungstext.
+
+| | Schleswig-Holstein | Saarland |
+|---|---|---|
+| ID | P6102 (Objektnummer, alle Zeilen) | keine Eigenschaft; Zeilen ohne Nummer bekommen einen Schlüssel `wp-…` nur für den Bericht |
+| P1435 | Q85192696 Kulturdenkmal in Schleswig-Holstein | Q85192690 Kulturdenkmal des Saarlandes |
+| Referenz | S248 Q58361547 + S6102; P625 aus der Wikipedia-Liste (S143 + S4656) | S143 dewiki + S4656 Liste |
+| Gruppen | Abschnitte „Sachgesamtheiten“, „Mehrheit von baulichen Anlagen“; Teile über „Denkmaltyp: …, Sachgesamtheit: Name“ | Name „Ensemble …“ |
+| Ortsteil | Teilliste „Kiel-Altstadt“ | Abschnitt der Übersichtsseite bzw. Teilliste |
+
+Die Listen haben nur einen Punkt, keine Fläche. „Sicher“ räumlich daher nur, wenn eigener Name und Anschrift
+passen und das Item höchstens 30 m entfernt ist (`name_adresse`). Der Bautyp kommt aus dem Kopf der Bezeichnung
+(`head_phrase`: „ehem. Pastorat der Petrus-Kirche“ → „Pastorat“, nicht Kirche); als Wortende zählen nur
+`SUFFIX_TYPES` („Lutherkirche“, nicht „Kontorhaus“ → Torhaus). Stolpersteine sind keine Kandidaten. Anschriften mit
+Klammer oder Hinweistext entfallen, „35 - 37“ wird „35–37“. Items mit mehreren Denkmal-IDs bekommen keine Anschrift.
+
+### Ergebnis Kiel und Saarbrücken (Lauf 22.12.2026, nichts eingespielt)
+
+- **Kiel:** 950 Denkmale aus 30 Listen. Vorhanden 133 (P6102 schon gesetzt), sicher 4, pruefen 31. Einspielbar
+  sind `P6102_Q1707_frei` (13 IDs: die 4 sicheren und 9 von Hand bestätigte, mit Ergänzungen),
+  `CREATE_Q1707_denkmale_frei` (9 von 375 Vorschlägen) und die `…_neu`-Dateien (vor allem P1435 an Items mit P6102).
+  Viele Kieler Bezeichnungen haben keinen Bautyp in `config/denkmal_typen.yaml` (Mietwohnungshaus, Schulen nach
+  Namen …), daher oft kein P31.
+- **Saarbrücken:** 1.326 Denkmale aus 7 Listen, 493 ohne Nummer. Sicher 58, pruefen 154 (`P1435_Q1724_pruefen`).
+  Die meisten zugeordneten Items haben schon P1435 (meist Q811165 Baudenkmal), daher wenig Neues:
+  P6375, OSM-Kennungen. `CREATE_Q1724_denkmale_frei`: 14 von 343 Vorschlägen.
+- Dubletten unter anderem Namen sind von Hand gesucht (Nähe ≤ 40 m, ähnliche Namen, Volltextsuche), nicht im Code.
+  Aussortiert u. a.: Neuapostolische Kirche Werftstraße (vermutlich Q137808315), Ulanen-Denkmal Am Staden
+  (vermutlich Q99398813), Friedhof Am Bruchhübel (Waldfriedhof Burbach Q81285773), Evangelische Kirche Güdingen
+  (Q18411609).
+
+### Weitere niedersächsische Städte (Lauf 22.12.2026, nichts eingespielt)
+
+Salzgitter (Q3200), Hildesheim (Q3185), Celle (Q3933) und Lüneburg (Q3920), je `python -m glamsync denkmale --gemeinde Q…`.
+Hannover, Kiel und Saarbrücken sind seit dem 22.12. eingespielt (geprüft); in Hannover fehlen noch
+`CREATE_Q1715_denkmale_frei` (18) und `P18_Q1715_neu` (267).
+
+| Stadt | sicher (P7900) | einspielbare Ergänzungen | Neuanlagen frei | Vorschläge gesamt |
+|---|---:|---:|---:|---:|
+| Salzgitter | 25 | 167 Zeilen | 5 | 35 |
+| Hildesheim | 24 | 160 Zeilen | 7 | 180 |
+| Celle | 48 | 258 Zeilen + Garnisonkirche (`P7900_Q3933_frei`) | 6 | 162 |
+| Lüneburg | 19 von 25 | 211 Zeilen | 12 | 292 |
+
+Von Hand geprüft: alle sicheren Zuordnungen (Lüneburg: 6 auskommentiert – Straßen-Items, Forst, Zeitung, Bahnhof),
+die kleinen `neu`-Dateien (P571, P18, P625) und die `frei`-Neuanlagen (Umkreis 75 m, Volltextsuche, Commons-Kategorie).
+Ausgeschlossen als Dublette: Herrenhaus Gut Thiede (Q126197948), Priesterseminar Hildesheim (Q1353911),
+Kreissparkasse Celle (Q142285156), Garnisonkirche Celle (Q106693480 – stattdessen Ergänzungen).
+
+Code-Änderungen dabei: Items mit mehreren Denkmalen dieses Laufs bekommen kein P571/P18/P625/P6375
+(Celle Q142387872 bekam zwei Baujahre, Lüneburg Q123141757 vier Bilder); Neuanlage-Vorschläge, deren Commons-Kategorie
+schon an einem Item hängt, gehen nach `denkmale_dublette_pruefen` (`create_dupe`); „3 -5“ → „3–5“.
+
+## mul-Labels für Unternehmen (`labels --source firmen`, EU)
+
+```bash
+python -m glamsync labels --source firmen --country Q191            # ein Land
+python -m glamsync labels --source firmen --country Q36,Q34,Q33     # Liste
+```
+
+Firmennamen sind Eigennamen; ohne de- und mul-Label erscheint ein Item in der deutschen Ansicht nur englisch oder
+als QID. Grundmenge je Staat (P17): alle Items mit LEI (P1278) ohne mul- und ohne de-Label. Vorgeschlagen wird
+wie bei den GLAM-Labels nur das vorhandene Label in einer Landessprache – nie ein eigener Name und nicht der
+GLEIF-Name. Mehrere Landesnamen, nichtlateinische Schrift oder fehlerhafte Labels → nur Bericht.
+
+| Prüfung | Beispiel | Folge |
+|---|---|---|
+| Label teilt kein Wort (ohne Rechtsform) mit dem heutigen GLEIF-Namen, aber mit einem früheren | Neopost / Quadient | Prüfdatei |
+| Label teilt mit keinem GLEIF-Namen ein Wort | Abkürzung, Marke, falsche LEI | Prüfdatei |
+| nur Großbuchstaben (außer kurzen Abkürzungen) oder kleiner Anfang | „OSAÜHING VATSON & VATSON“, „osaühing Marelarn“ | Prüfdatei |
+| Sitz laut GLEIF in einem anderen Staat als P17 | Helaba-Item mit P17 Frankreich | Prüfdatei |
+| Name mit höchstens 4 Buchstaben (nur Buchstaben gezählt) | „GCC“, „KPMG“, „E 43 AJ“ | nicht vorgeschlagen, nur Bericht |
+| beschreibende Bezeichnung aus Art + Ort (Pfarrei, Genossenschaft, Eigentümergemeinschaft, Gewerkschaft, Krankenhaus …) | „Římskokatolická farnost Vratěnín“, „Zemědělské družstvo Bašnice“, „Asunto Oy Joukola“ | nicht vorgeschlagen, nur Bericht |
+| Klammer im Namen | | Prüfdatei |
+
+In DE und AT sind die Firmennamen deutsch; Items ohne Landeslabel bekommen dort ein deutsches Label (Lde) aus
+einem vorhandenen Label (meist en), wenn alle seine Wörter ohne Rechtsform im heutigen GLEIF-Namen stehen
+(„Stadtwerke Ahlen“ ↔ „Stadtwerke Ahlen GmbH“) – dann ist es der Name und keine Übersetzung. Früherer Name laut
+GLEIF, Schreibweise, Klammern → Prüfdatei; kein passendes Label („Siemens Mexico“ ↔ „Siemens Aktiengesellschaft“)
+→ nur Bericht `…_bezeichnungen_firmen_de_<land>.csv`.
+
+Ausgabe `…_{Lmul,Lde}_firmen_<land>_{neu,pruefen}_partNN.txt`, Bericht `…_bezeichnungen_firmen_<land>.csv`.
 
 ## Erkundung der Quellen
 
@@ -2255,7 +2729,7 @@ User-API eine Authentifizierung (Bearer/JWT); `/version/test-auth` liefert ohne 
 - `sameAs` enthält auch **alte, lange Europeana-IDs** (`organization/1482250000…`); solche
   P7704-Werte werden als veraltet gemeldet.
 
-### Denkmalatlas Niedersachsen (Stand 25.11.2026, nicht weiterverfolgt)
+### Denkmalatlas Niedersachsen (Stand 25.11.2026; seit 20.12.2026 Quelle von `denkmale`)
 
 Geprüft wurde, ob sich für Denkmäler P7900, P625, P131, P6375 und P31 aus dem
 [Denkmalatlas](https://denkmalatlas.niedersachsen.de/viewer/) des NLD ergänzen lassen. Das
@@ -2443,6 +2917,10 @@ glamsync/
                             # gnd_redirects.py (GND-Umlenkungen/-Löschungen),
                             # registry.py (ISIL-Verzeichnis, Museen in Österreich)
                             # linkcheck.py (Erreichbarkeit/Umleitungen der Websites)
+                            # gleif.py (LEI-Sätze über die API, Mutter aus der Golden Copy)
+                            # esef.py (ESEF-Jahresberichte von filings.xbrl.org)
+                            # denkmalatlas.py (DenkXweb-Datensätze), wplisten.py (Wikipedia-Denkmallisten,
+                            # Sitelinks, Commons-Prüfung), osm.py (Overpass, nur Verknüpfungen)
   normalize.py              # ID-Formate
   match.py                  # Zuordnung und Klassifikation (ohne Netz, getestet)
   registry.py               # Registerabgleich über Name + Website (ohne Netz, getestet)
@@ -2450,11 +2928,18 @@ glamsync/
   orgs.py                   # Organisationen europaweit: sameAs, Website-/Kennungs-Kandidaten (ohne Netz, getestet)
   websites.py               # P856 aus Quellen mit Kennung am Item, Namensnachweis (ohne Netz, getestet)
   ror.py                    # ROR-Dump ↔ Wikidata: Kennungen, Website, Gründung, Beziehungen (ror)
+  companies.py              # Unternehmen ↔ GLEIF: LEI, Name, Rechtsform, Mutter, Auflösung (unternehmen)
+  kennzahlen.py             # Umsatz/Mitarbeiter aus ESEF über die LEI (kennzahlen)
+  company_labels.py         # mul-Labels für Items mit LEI ohne de/mul (labels --source firmen)
+  denkmale.py               # Baudenkmale einer Gemeinde in Niedersachsen ↔ Wikidata (Logik ohne Netz, getestet)
+  glam_gemeinde.py          # ISIL-Einrichtungen einer Gemeinde ↔ Wikidata (denkmale --teile glam)
+  geo.py                    # UTM 32N → WGS84, Punkt in Fläche, Abstand
   locations.py              # Ort aus dem ISIL-Verzeichnis (ohne Netz, getestet)
   contacts.py               # Telefon/E-Mail aus dem ISIL-Verzeichnis (ohne Netz, getestet)
   duplicates.py             # Dubletten-Verdacht je Item-Paar (ohne Netz, getestet)
   population.py             # Einwohnerzahlen DE/AT: Quellen und Abgleich (Abgleich getestet)
   turkey.py                 # GLAM in der Türkei: Lmul, Dde; Museen auch P137, P6375 (Logik ohne Netz, getestet)
+  turkey_places.py          # Türkei: Dde und Lmul für Kreise, Dörfer und Mahalle (tuerkei --teile …)
   gnd.py                    # GND-Körperschaften: Name + Ort, Zeitraum, Umlenkungen, Mix'n'match,
                             # Bezeichnungen (ohne Netz, getestet)
   pipeline.py               # Ablauf fetch / compare / export-qs
@@ -2469,7 +2954,7 @@ glamsync/
 explore/                    # Erkundungsskripte
 tests/                      # pytest
 openapi.yaml                # OpenAPI-Spezifikation der DDB-API
-config/                     # Suchprofil naturwissenschaft.yaml; erzeugt: europa_staaten.yaml, sperrliste_p8274.yaml
+config/                     # denkmal_typen.yaml (Bautyp → QID); Suchprofil naturwissenschaft.yaml; erzeugt: europa_staaten.yaml, sperrliste_p8274.yaml
 NOTIZEN.md                  # aufgelöste Properties, Constraints, QIDs (scientists props)
 ```
 

@@ -10,7 +10,8 @@ als QID. Vorgeschlagen werden nur vorhandene Namen, nie eigene Übersetzungen:
         lateinischen Namen gibt, und dann nur als Hinweis (mul hilft lateinisch Lesenden wenig).
         Denkmal-Einträge (MONUMENT_PROPS): Namen aus Denkmallisten beschreiben oft das Gebäude
         („Ehem. Getreidekasten, heute Bücherei“, „Bürgerhaus“) → Prüfdatei (monument_defect).
-        Nicht, wenn das Item schon ein deutsches und ein französisches Label hat.
+        Nicht, wenn das Item schon ein deutsches und ein französisches Label hat oder Labels in mindestens
+        drei europäischen Sprachen (skip_lmul).
         Klammern: Eine deutsche Orts-Klammer am Ende wird aufgelöst („Feuerwehrmuseum (Bamberg)“ →
         „Feuerwehrmuseum Bamberg“); gehört die Klammer zum Ortsnamen („… Falkenberg (Elster)“),
         bleibt der Name. Alle anderen Namen mit Klammern kommen auskommentiert in eine Prüfdatei.
@@ -225,17 +226,40 @@ def has_de_fr(labels: dict[str, str]) -> bool:
     return "de" in labels and "fr" in labels
 
 
+# Europäische Sprachen (Grundform des Sprachcodes): Amts- und Regionalsprachen der Staaten Europas; Türkisch und
+# die Sprachen des Kaukasus zählen nicht (Türkei-Kommandos: tr ist dort die Landessprache)
+EUROPEAN = {"bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "ga", "hr", "hu", "it", "lt", "lv", "mt",
+            "nl", "pl", "pt", "ro", "sk", "sl", "sv", "an", "ast", "bar", "be", "br", "bs", "ca", "cnr", "co", "csb",
+            "cy", "dsb", "eu", "ext", "fo", "frr", "fur", "fy", "gd", "gl", "gsw", "gv", "hsb", "ia", "is", "kl",
+            "krl", "kw", "lad", "lb", "li", "lij", "lld", "lmo", "ltg", "mk", "mwl", "nap", "nb", "nds", "nn", "no",
+            "oc", "olo", "pms", "rm", "rmy", "ru", "rue", "sc", "scn", "se", "sgs", "sh", "sma", "smj", "smn", "sms",
+            "sq", "sr", "stq", "szl", "uk", "vec", "vls", "vro", "wa", "yi", "zea"}
+MIN_EUROPEAN = 3  # ab so vielen europäischen Sprachen kein Lmul – Nutzerregel 21.12.2026
+
+
+def european_count(labels: dict[str, str]) -> int:
+    return len({_base(lang) for lang in labels if lang != "mul"} & EUROPEAN)
+
+
+def skip_lmul(labels: dict[str, str]) -> bool:
+    """Kein Lmul-Vorschlag (gilt für alle Lmul): Label auf Deutsch und Französisch oder Labels in mindestens
+    MIN_EUROPEAN europäischen Sprachen – das Item ist dann schon in den meisten Ansichten benannt."""
+    return has_de_fr(labels) or european_count(labels) >= MIN_EUROPEAN
+
+
 def label_proposals(items: dict[str, dict], official: dict[str, set[str]],
-                    europeana: dict[str, list[Org]] | None = None) -> list[LabelProposal]:
+                    europeana: dict[str, list[Org]] | None = None,
+                    skip: tuple[str, ...] = ("mul", "en")) -> list[LabelProposal]:
     """items: QID → {labels: {sprache: label}, aliases: {sprache: [alias]}, countries: [QID],
     official_en: [Name]} (live). official: Staat → Amtssprachen (P37/P424).
-    europeana: QID → verknüpfte Europeana-Organisationen. Liefert Items mit Vorschlag oder Hinweis."""
+    europeana: QID → verknüpfte Europeana-Organisationen. Liefert Items mit Vorschlag oder Hinweis.
+    skip: Items mit einem Label in einer dieser Sprachen bleiben außen vor (Firmen: mul, de)."""
     europeana = europeana or {}
     out = []
     for q in sorted(items, key=lambda x: int(x[1:])):
         t = items[q]
         labels = t["labels"]
-        if "mul" in labels or "en" in labels:
+        if any(x in labels for x in skip):
             continue
         orgs = sorted(europeana.get(q, []), key=lambda o: (-o.record_count, o.num))
         p = LabelProposal(q, sorted(t.get("countries", [])), dict(labels), [o.num for o in orgs])
@@ -246,7 +270,7 @@ def label_proposals(items: dict[str, dict], official: dict[str, set[str]],
         langs = country_langs(official, p.countries)
         native, notes = _native(labels, langs)
         p.mul = native
-        if has_de_fr(labels):  # kein Lmul (auch kein mul-Hinweis), wenn de und fr da sind; Len bleibt
+        if skip_lmul(labels):  # kein Lmul (auch kein mul-Hinweis) bei de + fr oder ≥ 3 europ. Sprachen; Len bleibt
             p.mul, notes = "", []
         ref = native or next((v for lang, v in labels.items() if _base(lang) in langs and not _non_latin(v)), "")
 

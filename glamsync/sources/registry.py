@@ -21,6 +21,8 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass, field
 
+import requests
+
 from ..http import CachedClient
 from ..normalize import normalize_isil
 
@@ -274,11 +276,20 @@ def parse_iccu(data: dict) -> list[RegistryRecord]:
     return [r for r in (_iccu_record(b) for b in data.get("biblioteche") or []) if r]
 
 
+def iccu_date() -> str:
+    """Abrufdatum des lokalen Abzugs (JJJJ-MM-TT), für S813."""
+    import datetime
+
+    from ..config import DATA_DIR
+
+    return datetime.date.fromtimestamp((DATA_DIR / "iccu_biblioteche.zip").stat().st_mtime).isoformat()
+
+
 def fetch_iccu(client: CachedClient) -> list[RegistryRecord]:
     """Alle Bibliotheken der Anagrafe, auch geschlossene (Status in extra["stato"]).
 
     Das ZIP (~2,5 MB) liegt unter data/; es wird höchstens einmal täglich neu geladen
-    (bei --no-cache immer)."""
+    (bei --no-cache immer). Ist der Server nicht erreichbar, gilt der vorhandene Abzug."""
     import io
     import json
     import time
@@ -288,10 +299,15 @@ def fetch_iccu(client: CachedClient) -> list[RegistryRecord]:
 
     path = DATA_DIR / "iccu_biblioteche.zip"
     if not (client.use_cache and path.is_file() and time.time() - path.stat().st_mtime < ICCU_MAX_AGE):
-        resp = client.session.get(ICCU_ZIP, timeout=300)
-        resp.raise_for_status()
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(resp.content)
+        try:
+            resp = client.session.get(ICCU_ZIP, timeout=(20, 300))
+            resp.raise_for_status()
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(resp.content)
+        except requests.RequestException as exc:
+            if not (client.use_cache and path.is_file()):
+                raise
+            log.warning("ICCU nicht erreichbar (%s) – nutze den lokalen Abzug vom %s", type(exc).__name__, iccu_date())
     with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as z:
         name = next(n for n in z.namelist() if n.endswith(".json"))
         data = json.loads(z.read(name).decode("utf-8"))
@@ -383,6 +399,15 @@ def fetch_libris(client: CachedClient) -> list[RegistryRecord]:
     records = parse_libris(libraries)
     log.info("LIBRIS: %d aktive Bibliotheken", len(records))
     return records
+
+
+def libris_date(client: CachedClient) -> str:
+    """Abrufdatum des Gesamtabzugs (JJJJ-MM-TT, Cache der ersten Seite), für S813; ohne Cache heute."""
+    import datetime
+
+    path = client._cache_path("GET", LIBRIS_API, {"dump": "true", "start": 0}, None)
+    stamp = path.stat().st_mtime if path.is_file() else None
+    return (datetime.date.fromtimestamp(stamp) if stamp else datetime.date.today()).isoformat()
 
 
 def fetch_libris_sigel(client: CachedClient, sigels: list[str]) -> dict[str, RegistryRecord]:

@@ -35,6 +35,10 @@ MIN_INTERVAL = {
     "lobid.org": 0.2,
     "api.archivesportaleurope.net": 0.5,
     "biblioteksdatabasen.libris.kb.se": 0.3,
+    "api.gleif.org": 1.0,  # höchstens 60 Anfragen je Minute
+    "filings.xbrl.org": 1.5,  # bricht bei schnellen Folgen Verbindungen ab
+    "denkmalatlas.niedersachsen.de": 0.5,
+    "overpass-api.de": 2.0,
 }
 
 
@@ -65,7 +69,8 @@ def _wait(waited: float, delay: float, what: str) -> float:
 MAX_AGE = {"query.wikidata.org": config.WIKIDATA_CACHE_HOURS * 3600,
            "www.wikidata.org": config.WIKIDATA_CACHE_HOURS * 3600,
            "api.archivesportaleurope.net": 7 * 86400,
-           "biblioteksdatabasen.libris.kb.se": 86400}
+           "biblioteksdatabasen.libris.kb.se": 86400,
+           "overpass-api.de": 7 * 86400}
 
 
 def cache_fresh(path, host: str) -> bool:
@@ -203,6 +208,42 @@ class CachedClient:
         except ValueError:
             payload = None
         body = {"status": resp.status_code, "location": resp.headers.get("Location"), "body": payload}
+        if self.use_cache:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"url": url, "params": _redact(params), "body": body}, ensure_ascii=False),
+                            encoding="utf-8")
+        return body
+
+    def get_text(self, url: str, params: dict[str, Any] | None = None, timeout: float = 60) -> str | None:
+        """Wie request_json, aber für Text-/XML-Antworten (z. B. DenkXweb): Antworttext oder None bei 404
+        (beides gecacht). Retry bei 429/502/503/504 und Netzwerkfehlern wie oben."""
+        path = self._cache_path("TEXT", url, params, None)
+        host = urlsplit(url).netloc
+        if self.use_cache and cache_fresh(path, host):
+            return json.loads(path.read_text(encoding="utf-8"))["body"]
+        waited = 0.0
+        for attempt in range(self.max_retries + 1):
+            self._throttle(host)
+            try:
+                resp = self.session.get(url, params=params, timeout=timeout)
+            except requests.RequestException as exc:
+                if attempt >= self.max_retries:
+                    raise
+                waited = _wait(waited, 2**attempt, f"Netzwerkfehler bei {host} ({exc})")
+                continue
+            if resp.status_code in (429, 502, 503, 504) and attempt < self.max_retries:
+                retry_after = resp.headers.get("Retry-After")
+                delay = int(retry_after) if retry_after and retry_after.isdigit() else 2 ** (attempt + 1)
+                waited = _wait(waited, delay, f"HTTP {resp.status_code} von {host}")
+                continue
+            break
+        if resp.status_code == 404:
+            body = None
+        elif not resp.ok:
+            raise requests.HTTPError(f"HTTP {resp.status_code} für GET {url} params={_redact(params)}", response=resp)
+        else:
+            resp.encoding = resp.encoding or "utf-8"
+            body = resp.text
         if self.use_cache:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps({"url": url, "params": _redact(params), "body": body}, ensure_ascii=False),

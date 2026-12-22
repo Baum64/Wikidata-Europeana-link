@@ -908,7 +908,7 @@ def cmd_new_persons(client: CachedClient, key: str) -> int:
         stem = export.qs_stem(date, prop, "naturwissenschaft", key, "personen", art)
         for i in range(0, len(groups), 50):          # höchstens 50 CREATE je Datei
             path = export.day_dir(date) / f"{stem}_part{i // 50 + 1:02d}.txt"
-            path.write_text("\n".join(x for g in groups[i:i + 50] for x in g) + "\n", encoding="utf-8")
+            export.write_qs_lines(path, [x for g in groups[i:i + 50] for x in g])
             written.append(path)
     table = export.out_path(date, f"naturwissenschaft_{key}_personen_ohne_item", ".csv")
     with table.open("w", encoding="utf-8", newline="") as fh:

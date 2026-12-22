@@ -246,3 +246,16 @@ def test_outputs_in_dated_subfolder(tmp_path):
     (tmp_path / "2026-01-01_report.csv").write_text("x")  # ältere, lose Datei
     assert [p.name for p in export.find("????-??-??_report.csv", tmp_path)] == ["2026-01-01_report.csv", path.name]
     assert export.shown(path.name) == f"out/{D}/{path.name}"
+
+
+def test_broken_compression_is_unclear(monkeypatch):
+    import zlib
+
+    from glamsync.sources import linkcheck
+
+    def broken(*a, **k):
+        raise zlib.error("incorrect header check")
+
+    monkeypatch.setattr(linkcheck, "_get", broken)
+    c = linkcheck.fetch("http://example.org")
+    assert c.error == "verbindung" and c.unclear

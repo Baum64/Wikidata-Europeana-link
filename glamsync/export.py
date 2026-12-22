@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import os
 import logging
 import random
 from collections import Counter
@@ -24,7 +25,8 @@ PROP_NAMES = {"P7704": "Europeana entity", "P791": "ISIL", "P227": "GND", "P214"
 
 
 def today() -> str:
-    return dt.date.today().isoformat()
+    """Heutiges Datum (ISO); GLAMSYNC_DATE legt es fest, z. B. damit Läufe über Mitternacht im selben Ordner landen."""
+    return os.environ.get("GLAMSYNC_DATE") or dt.date.today().isoformat()
 
 
 # --- Dateinamen in out/ -----------------------------------------------------------------
@@ -63,6 +65,32 @@ def shown(name: str) -> str:
 # Zeichen, die QuickStatements in Labels/Beschreibungen/Aliasen nicht unverändert übernimmt: neben '"' auch die
 # typografischen Anführungszeichen “ ” (09.12.2026: 87 Labels kamen mit geradem '"' statt „…“ an)
 QS_UNSAFE = '"\u201c\u201d\t\n\r'
+
+
+def qs_tabs(line: str) -> str:
+    """QuickStatements-Zeile mit Tabulator statt „|“ (Nutzervorgabe 20.12.2026). „|“ in Zeichenketten
+    ("…", auch mit \\") bleibt stehen; Beschreibungszeilen „## …“ bleiben unverändert."""
+    if line.startswith("## "):
+        return line
+    out, in_str, esc = [], False, False
+    for ch in line:
+        if in_str:
+            esc = ch == "\\" and not esc
+            if ch == '"' and not esc:
+                in_str = False
+            elif ch != "\\":
+                esc = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "|":
+            ch = "\t"
+        out.append(ch)
+    return "".join(out)
+
+
+def write_qs_lines(path: Path, lines: list[str]) -> None:
+    """Schreibt QS-Zeilen tabulatorgetrennt (siehe qs_tabs)."""
+    path.write_text("\n".join(qs_tabs(x) for x in lines) + "\n", encoding="utf-8")
 
 
 def qs_safe(v: str) -> bool:
@@ -155,7 +183,7 @@ def write_qs(findings: list[Finding], prop: str, action: str, date: str | None =
     paths = []
     for i, lines in enumerate(split_parts(qs_commands(findings, prop, action, date)), 1):
         p = out_dir / f"{stem}_part{i:02d}{QS_EXT}"
-        p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        write_qs_lines(p, lines)
         paths.append(p)
     return paths
 
@@ -264,7 +292,7 @@ def write_registry_qs(matches, prop: str, source: str, country: str, date: str,
     paths = []
     for i, lines in enumerate(split_parts(groups), 1):
         p = out_dir / f"{stem}_part{i:02d}{QS_EXT}"
-        p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        write_qs_lines(p, lines)
         paths.append(p)
     return paths
 
@@ -329,7 +357,7 @@ def write_registry_delete_qs(cleanup, prop: str, country: str, date: str, out_di
                 groups.append([line])
         for i, lines in enumerate(split_parts(groups), 1):
             p = out_dir / f"{stem}_part{i:02d}{QS_EXT}"
-            p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            write_qs_lines(p, lines)
             paths.append(p)
     return paths
 
@@ -631,7 +659,7 @@ def write_qs_groups(groups: list[list[str]], prop: str, tag: str, label: str, da
     paths = []
     for i, lines in enumerate(split_parts(groups), 1):
         p = out_dir / f"{stem}_part{i:02d}{QS_EXT}"
-        p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        write_qs_lines(p, lines)
         paths.append(p)
     return paths
 
