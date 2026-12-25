@@ -796,8 +796,137 @@ def test_sitelinks_section_redirect_is_no_article():
             return {"entities": {"Q1553148": {"sitelinks": {"dewiki": {"title": "Kniestedt (Salzgitter)"}}}}}
     out = wplisten.sitelinks(Fake(), ["Kniestedter Herrenhaus", "Altes Rathaus"])
     assert out["Kniestedter Herrenhaus"] == ""
-    assert "Altes Rathaus" not in out
+    assert out["Altes Rathaus"] == ""  # Weiterleitung, Ziel ohne Item: kein Sdewiki
     mons = {"1": _mon("1", "Kniestedter Herrenhaus", (52.1, 10.4), btype="Herrenhaus (Bauwerk)")}
     rows = {"1": [wplisten.ListRow(id="1", artikel="Kniestedter Herrenhaus", bild="a.jpg")]}
     c = D.create_candidates([D.Match("1", "kein_item")], mons, rows, {"File:a.jpg": "a.jpg"}, out)
     assert [(x[0], x[2]) for x in c] == [("1", False)]  # nur über das Bild, ohne Artikel
+
+
+HH_TEXT = """{{Denkmalliste Hamburg Stadtteilliste|Hamburg-Altstadt|Hamburg-Mitte}}
+== Denkmäler ==
+{{Denkmalliste Hamburg Tabellenzeile
+|Nummer=14221
+|Art=O
+|Adresse=[[Adolphsbrücke]] o.Nr.
+|Typ=Kandelaber
+|Beschreibung=Vier Kandelaber der Adolphsbrücke
+|Datierung=1846
+|Ensemble=
+|Artikel=Adolphsbrücke
+|Bild=Kandelaber.jpg
+|NS=53.55061
+|EW=9.98967
+}}
+{{Denkmalliste Hamburg Tabellenzeile
+|Nummer=29221
+|Art=O
+|Adresse=[[Adolphsplatz]] 1
+|Typ=Börse
+|Beschreibung= Börse
+|Datierung=1839
+|Ensemble=
+|Artikel=Hamburger Börse
+|NS=53.54997
+|EW=9.99145
+}}
+{{Denkmalliste Hamburg Tabellenzeile
+|Nummer=30249
+|Art=E
+|Adresse=Amundsenstraße 1, 3
+|Typ=
+|Beschreibung=Amundsenstraße / Breite Straße
+|Ensemble=30249
+|NS=53.54689
+|EW=9.94984
+}}
+{{Denkmalliste Hamburg Tabellenzeile
+|Nummer=16435
+|Art=O
+|Adresse=Amundsenstraße 1
+|Typ=Etagenhaus
+|Beschreibung=
+|Datierung=1950–1951
+|Ensemble=30249
+|NS=53.54707
+|EW=9.95034
+}}
+"""
+
+
+def test_hamburg_rows_name_article_and_ensemble():
+    rows = wplisten.parse_land_rows(HH_TEXT, "Liste der Kulturdenkmäler in Hamburg-Eimsbüttel (Ost)", "hh")
+    by = {r.id: r for r in rows}
+    assert by["14221"].name == "Vier Kandelaber der Adolphsbrücke" and by["14221"].artikel == ""
+    assert by["29221"].artikel == "Hamburger Börse"
+    assert by["30249"].name.startswith("Ensemble")
+    assert by["16435"].name == "Etagenhaus"
+    mons, _ = D.monuments_from_rows(rows, "hh", "Hamburg", {"börse": {"qid": "Q1"}})
+    assert mons["30249"].is_group and mons["16435"].group_uuids == ["30249"]
+    assert mons["16435"].area == "Eimsbüttel" and mons["16435"].dating == "1950–1951"
+
+
+def test_hamburg_is_its_own_land():
+    assert D.land_of(None, "Q1055").key == "hh"
+
+
+def test_hamburg_type_and_empty_info():
+    types = D.load_types()
+    assert D.hh_type("Etagenhaus (mit Laden)", types) == "Etagenhaus"
+    assert D.hh_type("Siedlungsbau, Reihenhaus", types) == "Siedlungsbau"
+    assert D.hh_type("Kuhstallbau", types) == "Kuhstallbau"
+    assert D._sh_info("* Typ: \n* Ensemble: 29911", "Typ") == ""
+
+
+def test_sitelinks_plain_redirect_gets_target_item():
+    class Fake:
+        def get_json(self, url, params=None):
+            if "wikipedia" in url:
+                return {"query": {"redirects": [{"from": "Feuerwache Innenstadt", "to": "Feuerwache Innenstadt (Hamburg)"}]}}
+            return {"entities": {"Q19279595": {"sitelinks": {"dewiki": {"title": "Feuerwache Innenstadt (Hamburg)"}}}}}
+    assert wplisten.sitelinks(Fake(), ["Feuerwache Innenstadt"])["Feuerwache Innenstadt"] == "Q19279595"
+
+
+def test_sitelinks_red_link_is_no_article():
+    class Fake:
+        def get_json(self, url, params=None):
+            if "wikipedia" in url:
+                return {"query": {"pages": {"-1": {"ns": 0, "title": "Siemersscher Hof", "missing": ""}}}}
+            return {"entities": {}}
+    assert wplisten.sitelinks(Fake(), ["Siemersscher Hof"]) == {"Siemersscher Hof": ""}
+
+
+def test_former_monument_flag():
+    from glamsync.sources.denkmalatlas import Monument
+    assert Monument(adabweb_id="1", uuid="u", legal_state="Ehemaliges Denkmal").is_former
+    assert not Monument(adabweb_id="2", uuid="v", legal_state="Einzeldenkmal (gemäß § 3 Abs. 2 NDSchG)").is_former
+
+
+def test_place_key_variants():
+    from glamsync.denkmale import place_key
+    assert place_key("Neustadt am Rübenberge,St.") == place_key("Neustadt am Rübenberge")
+    assert place_key("Nienburg (Weser), Stadt") == place_key("Nienburg/Weser")
+    assert place_key("Verden (Aller), Stadt") == place_key("Verden (Aller)")
+    assert place_key("Buchholz i.d.N., Stadt") == place_key("Buchholz in der Nordheide")
+    assert place_key("Oldenburg (Oldb), Stadt") == place_key("Oldenburg")
+    assert place_key("Hannover") != place_key("Hannoversch Münden")
+
+
+def test_article_title_and_list_names_from_article():
+    from glamsync.sources import wplisten
+
+    class C:
+        def get_json(self, url, params=None):
+            return {"entities": {"Q4185": {"sitelinks": {"dewiki": {"title": "Lingen (Ems)"}}}}}
+    assert wplisten.article_title(C(), "Q4185") == "Lingen (Ems)"
+    assert wplisten.start_pages("Lingen (Ems)")[0] == "Liste der Baudenkmale in Lingen (Ems)"
+
+
+def test_luebeck_rows_have_no_state_id():
+    """Lübeck: eigene Nummern („Denkmalliste Lübeck Tabellenzeile“) sind keine P6102 (Kollision mit Eutin u. a.)."""
+    from glamsync.sources import wplisten
+    text = ("== Am Bahnhof ==\n{{Denkmalliste Lübeck Tabellenzeile\n| Id = 1258\n| DB-Id = 2581\n|Bezeichnung =Stellwerk Lp\n"
+            "| Adresse = Am Bahnhof 2-10\n| NS=53.86644\n| EW=10.66608\n| Bild = X.jpg\n}}\n"
+            "{{Denkmalliste Schleswig-Holstein Tabellenzeile\n| Id = 1258\n|Bezeichnung =Scheune\n| Adresse = Dorfstraße 37\n}}\n")
+    rows = wplisten.parse_land_rows(text, "Liste der Kulturdenkmale in Lübeck-St. Lorenz", "sh")
+    assert [r.id for r in rows] == ["", "1258"]

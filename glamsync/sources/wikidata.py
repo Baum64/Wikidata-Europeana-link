@@ -507,6 +507,42 @@ SELECT DISTINCT ?c WHERE {{ VALUES ?c {{ {" ".join(f"wd:{c}" for c in chunk)} }}
                 log.info("Klassenprüfung: %d/%d Klassen", min(i * batch, len(classes)), len(classes))
         return out
 
+    def superclasses(self, classes: Iterable[str], batch: int = 20) -> dict[str, set[str]]:
+        """Klasse → alle Oberklassen (P279*, einschließlich der Klasse selbst)."""
+        out: dict[str, set[str]] = {c: {c} for c in classes}
+        for i, chunk in enumerate(_chunks(sorted(out), batch), 1):
+            rows = self.query(f"""
+SELECT ?c ?s WHERE {{ VALUES ?c {{ {" ".join(f"wd:{c}" for c in chunk)} }}
+  ?c wdt:P279* ?s . hint:Prior hint:gearing "forward" . }}""")
+            for r in rows:
+                out[_strip(r["c"])].add(_strip(r["s"]))
+            if i % 20 == 0:
+                log.info("Oberklassen: %d/%d Klassen", min(i * batch, len(out)), len(out))
+        return out
+
+    def with_designation(self, country: str, designations: Iterable[str]) -> list[str]:
+        """Items mit Denkmalstatus (P1435) aus `designations` und P17 = Staat; je Status eine Abfrage
+        (alle auf einmal laufen bei großen Staaten wie Spanien in einen Timeout)."""
+        out: set[str] = set()
+        for d in designations:
+            rows = self.query(f"""
+SELECT DISTINCT ?item WHERE {{ ?item wdt:P1435 wd:{d} ; wdt:P17 wd:{country} . }}""")
+            out |= {_strip(r["item"]) for r in rows}
+        return sorted(out, key=lambda q: int(q[1:]))
+
+    def sitelink_titles(self, qids: Iterable[str], langs: Iterable[str] = ("de",),
+                        batch: int = 300) -> dict[str, dict[str, str]]:
+        """QID → {Sprache: Titel des Artikels in der Wikipedia dieser Sprache}."""
+        wikis = " ".join(f"<https://{lang}.wikipedia.org/>" for lang in sorted(set(langs)))
+        out: dict[str, dict[str, str]] = defaultdict(dict)
+        for chunk in _chunks(sorted(set(qids)), batch):
+            rows = self.query(f"""
+SELECT ?i ?w ?t WHERE {{ VALUES ?i {{ {" ".join(f"wd:{q}" for q in chunk)} }} VALUES ?w {{ {wikis} }}
+  ?a schema:about ?i ; schema:isPartOf ?w ; schema:name ?t . }}""")
+            for r in rows:
+                out[_strip(r["i"])][r["w"].split("//")[1].split(".")[0]] = r["t"]
+        return dict(out)
+
     def without_en_mul(self, country: str, type_qid: str) -> list[str]:
         """Items mit P31/P279* = Typ und P17 = Land, die weder ein en- noch ein mul-Label haben."""
         rows = self.query(f"""

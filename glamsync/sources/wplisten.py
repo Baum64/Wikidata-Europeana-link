@@ -139,10 +139,14 @@ def _wikitexts(client: CachedClient, titles: list[str]) -> dict[str, str]:
     return out
 
 
-def fetch(client: CachedClient, gemeinde: str) -> tuple[list[ListRow], list[str], list[str]]:
-    """Alle Listenzeilen und Gruppen-IDs der Gemeinde → (Zeilen, Gruppen-IDs, gelesene Seiten)."""
-    nav = _wikitexts(client, [t.format(gemeinde) for t in NAVBOX] + start_pages(gemeinde))
+def fetch(client: CachedClient, gemeinde: str, titel: str = "") -> tuple[list[ListRow], list[str], list[str]]:
+    """Alle Listenzeilen und Gruppen-IDs der Gemeinde → (Zeilen, Gruppen-IDs, gelesene Seiten).
+    `titel`: Titel des Gemeindeartikels, wenn er vom Namen abweicht („Lingen (Ems)“, „Lohne (Oldenburg)“) –
+    die Listen heißen nach dem Artikel."""
+    namen = [gemeinde] + ([titel] if titel and titel != gemeinde else [])
+    nav = _wikitexts(client, [t.format(n) for n in namen for t in NAVBOX] + [t for n in namen for t in start_pages(n)])
     pages = list_pages("\n".join(nav.values()), gemeinde)
+    pages += [t for n in namen[1:] for t in start_pages(n) if t not in pages]
     texts = _wikitexts(client, pages)
     rows: list[ListRow] = []
     groups: list[str] = []
@@ -154,6 +158,13 @@ def fetch(client: CachedClient, gemeinde: str) -> tuple[list[ListRow], list[str]
     return rows, groups, sorted(texts)
 
 
+def article_title(client: CachedClient, qid: str) -> str:
+    """Titel des deutschen Wikipedia-Artikels zu einem Item („Lingen (Ems)“); leer, wenn es keinen gibt."""
+    d = client.get_json("https://www.wikidata.org/w/api.php", params={
+        "action": "wbgetentities", "ids": qid, "props": "sitelinks", "sitefilter": "dewiki", "format": "json"})
+    return (((d.get("entities") or {}).get(qid) or {}).get("sitelinks") or {}).get("dewiki", {}).get("title", "")
+
+
 def sitelinks(client: CachedClient, titles: list[str], wiki: str = "dewiki") -> dict[str, str]:
     """Artikeltitel → QID (über Weiterleitungen)."""
     from .. import config
@@ -162,10 +173,16 @@ def sitelinks(client: CachedClient, titles: list[str], wiki: str = "dewiki") -> 
     titles = sorted({t for t in titles if t})
     # Weiterleitungen auf einen Abschnitt („Kniestedter Herrenhaus“ → „Kniestedt (Salzgitter)#…“) sind kein eigener
     # Artikel: Titel → "" (kein Item, aber auch kein Sdewiki – QuickStatements verwirft sonst die ganze Neuanlage)
-    for t in section_redirects(client, titles, wiki):
+    plain: dict[str, str] = {}
+    missing: set[str] = set()
+    for t in section_redirects(client, titles, wiki, plain, missing):
         out[t] = ""
-    for i in range(0, len(titles), 50):
-        chunk = titles[i:i + 50]
+    # Rotlinks („Siemersscher Hof“) sind kein Artikel: kein Item, kein Sdewiki
+    for t in missing:
+        out[t] = ""
+    query = sorted(set(titles) - set(out) | set(plain.values()))  # Wikidata folgt Weiterleitungen nicht
+    for i in range(0, len(query), 50):
+        chunk = query[i:i + 50]
         d = client.get_json(config.WIKIDATA_API, params={"action": "wbgetentities", "sites": wiki, "titles": "|".join(chunk),
                                                          "props": "sitelinks", "sitefilter": wiki, "redirects": "yes",
                                                          "format": "json"})
@@ -178,11 +195,18 @@ def sitelinks(client: CachedClient, titles: list[str], wiki: str = "dewiki") -> 
         for t in chunk:
             if t not in out and t.replace("_", " ") in out:
                 out[t] = out[t.replace("_", " ")]
+    # einfache Weiterleitungen („Feuerwache Innenstadt“ → „Feuerwache Innenstadt (Hamburg)“): Wikidata nennt nur
+    # den Zieltitel, der angefragte Titel bekommt dessen Item
+    for src, dst in plain.items():  # Ziel ohne Item: Sdewiki auf eine Weiterleitung scheitert ebenfalls → ""
+        if src not in out:
+            out[src] = out.get(dst, "")
     return out
 
 
-def section_redirects(client: CachedClient, titles: list[str], wiki: str = "dewiki") -> set[str]:
-    """Titel, die auf einen Abschnitt eines anderen Artikels weiterleiten."""
+def section_redirects(client: CachedClient, titles: list[str], wiki: str = "dewiki",
+                      plain: dict[str, str] | None = None, missing: set[str] | None = None) -> set[str]:
+    """Titel, die auf einen Abschnitt eines anderen Artikels weiterleiten; `plain` sammelt die übrigen
+    Weiterleitungen (angefragter Titel → Zieltitel), `missing` die Titel ohne Seite (Rotlinks)."""
     if wiki != "dewiki":
         return set()
     out: set[str] = set()
@@ -196,6 +220,29 @@ def section_redirects(client: CachedClient, titles: list[str], wiki: str = "dewi
         for r in q.get("redirects", []):
             if r.get("tofragment"):
                 out.add(norm.get(r["from"], r["from"]))
+            elif plain is not None:
+                plain[norm.get(r["from"], r["from"])] = r["to"]
+        if missing is not None:
+            for pg in (q.get("pages") or {}).values():
+                if "missing" in pg or "invalid" in pg:
+                    missing.add(norm.get(pg.get("title", ""), pg.get("title", "")))
+    return out
+
+
+def _chunks(titles: list[str], n: int = 50, max_chars: int = 4000) -> list[list[str]]:
+    """Höchstens n Titel und etwa max_chars Zeichen (URL-kodiert länger) je Anfrage – lange Dateinamen
+    („GER — BY — Regierungsbezirk Oberbayern — …“) führten sonst zu HTTP 414."""
+    out: list[list[str]] = []
+    cur: list[str] = []
+    size = 0
+    for t in titles:
+        if cur and (len(cur) >= n or size + len(t) + 1 > max_chars):
+            out.append(cur)
+            cur, size = [], 0
+        cur.append(t)
+        size += len(t) + 1
+    if cur:
+        out.append(cur)
     return out
 
 
@@ -203,9 +250,7 @@ def commons_existing(client: CachedClient, titles: list[str]) -> dict[str, str]:
     """Welche Commons-Seiten („File:…“, „Category:…“) existieren? Eingabetitel → Titel des Ziels ohne
     Namensraum (nach Weiterleitung, z. B. umbenannte Datei); fehlende fehlen im Ergebnis."""
     found: dict[str, str] = {}
-    titles = sorted(set(titles))
-    for i in range(0, len(titles), 50):
-        chunk = titles[i:i + 50]
+    for chunk in _chunks(sorted(set(titles))):
         d = client.get_json("https://commons.wikimedia.org/w/api.php",
                             params={"action": "query", "titles": "|".join(chunk), "redirects": 1,
                                     "format": "json", "formatversion": 2})
@@ -227,9 +272,15 @@ def commons_existing(client: CachedClient, titles: list[str]) -> dict[str, str]:
 #   „Sachgesamtheiten“, „Mehrheit von baulichen Anlagen“, „Bauliche Anlagen (und Gründenkmale)“.
 # Saarland: {{Denkmalliste Saarland Tabellenzeile | ID | Name | Artikel | Ortsteil | Adresse | NS | EW | Datierung
 #   | Beschreibung | Bild | Commonscat | Wikidata}}; Abschnitte sind Ortsteile (Übersichtsseite) oder Straßen.
-LAND_TEMPLATES = {"sh": "Denkmalliste Schleswig-Holstein Tabellenzeile", "sl": "Denkmalliste Saarland Tabellenzeile"}
-LAND_START = {"sh": ("Liste der Kulturdenkmale in {}",), "sl": ("Liste der Baudenkmäler in {}",)}
-LAND_NAVBOX = {"sh": ("Vorlage:Navigationsleiste Kulturdenkmale in {}",), "sl": ()}
+# Hamburg: {{Denkmalliste Hamburg Tabellenzeile | Nummer (P1822) | Nummer_alt | Art (E = Ensemble, O = Objekt)
+#   | Adresse | Typ | Beschreibung | Datierung | Entwurf | Ensemble (Nummer) | Artikel | Bild | Commonscat | NS | EW}};
+#   Teillisten je Stadtteil („Liste der Kulturdenkmäler in Hamburg-Altstadt“). „Artikel“ nennt oft das größere Ganze
+#   (Kandelaber → „Adolphsbrücke“) und zählt nur, wenn der Kopf der Bezeichnung ein Wort mit dem Titel teilt.
+LAND_TEMPLATES = {"sh": "Denkmalliste Schleswig-Holstein Tabellenzeile", "sl": "Denkmalliste Saarland Tabellenzeile",
+                  "hh": "Denkmalliste Hamburg Tabellenzeile"}
+LAND_START = {"sh": ("Liste der Kulturdenkmale in {}",), "sl": ("Liste der Baudenkmäler in {}",),
+              "hh": ("Liste der Kulturdenkmäler in {}",)}
+LAND_NAVBOX = {"sh": ("Vorlage:Navigationsleiste Kulturdenkmale in {}",), "sl": (), "hh": ()}
 SKIP_SECTIONS = ("ehemalige", "bewegliche", "anmerkungen", "weblinks", "quelle", "legende", "einzelnachweise",
                  "siehe auch", "teillisten")
 _HEAD = re.compile(r"^(==+)\s*(.*?)\s*\1\s*$", re.M)
@@ -241,29 +292,56 @@ def _plain(v: str) -> str:
     return " ".join(re.sub(r"'{2,}", "", v).split())
 
 
+def _hh_article_fits(name: str, artikel: str) -> bool:
+    """Hamburg: Artikel gilt nur, wenn der Kopf der Bezeichnung (vor „der“, „des“, „am“ …) ein Wort mit dem
+    Artikeltitel teilt („Börse“ ↔ „Hamburger Börse“, nicht „Vier Kandelaber der Adolphsbrücke“ ↔ „Adolphsbrücke“)."""
+    head = re.split(r"\s+(?:der|des|am|an|im|in|vor|auf|zum|zur|vom|bei|mit|und)\s+|[(,;:]", name, maxsplit=1)[0]
+    w = lambda s: {x for x in re.findall(r"\w{4,}", s.lower())}
+    title = re.sub(r"\s*\(.*\)$", "", artikel).lower()
+    return bool(w(head) & w(title)) or any(x and x in title.replace(" ", "") for x in w(head) if len(x) >= 6)
+
+
 def parse_land_rows(wikitext: str, page: str, land: str) -> list[ListRow]:
     """Zeilen einer Länderliste mit Abschnitt; Zeilen in Abschnitten über ehemalige oder bewegliche Denkmale
     entfallen. id = Id (Schleswig-Holstein: Objektnummer, P6102) bzw. ID (Saarland, oft leer, ohne Eigenschaft)."""
-    tmpl = re.compile(r"\{\{\s*" + re.escape(LAND_TEMPLATES[land]) + r"(.*?)\n\s*\}\}", re.S)
+    name = re.escape(LAND_TEMPLATES[land])
+    if land == "sh":  # auch stadteigene Vorlagen („Denkmalliste Lübeck Tabellenzeile“)
+        name = r"Denkmalliste [^|{}\n]*?Tabellenzeile"
+    tmpl = re.compile(r"\{\{\s*(" + name + r")(.*?)\n\s*\}\}", re.S)
     heads = [(m.start(), _plain(m.group(2))) for m in _HEAD.finditer(wikitext)]
     rows = []
     for m in tmpl.finditer(wikitext):
         section = next((h for pos, h in reversed(heads) if pos < m.start()), "")
         if any(section.lower().startswith(x) for x in SKIP_SECTIONS):
             continue
-        d = _fields(m.group(1))
-        raw = d.get("Bezeichnung" if land == "sh" else "Name", "")
+        d = _fields(m.group(2))
+        # Lübeck führt eine eigene Denkmalliste: deren Nummern sind keine Objektnummern des Landes (P6102)
+        own_numbers = m.group(1).strip() == LAND_TEMPLATES[land]
+        if land == "hh":  # Bezeichnung: Beschreibung (bei Ensembles nur Straßen) oder Typ
+            raw = d.get("Beschreibung", "").strip()
+            if d.get("Art", "").strip() == "E":
+                raw = "Ensemble " + raw if raw else "Ensemble"
+            elif not raw or re.fullmatch(r"[^,]*(straße|weg|platz|allee|damm|chaussee)\b.*\d.*", _plain(raw), re.I):
+                raw = d.get("Typ", "").strip() or raw
+        else:
+            raw = d.get("Bezeichnung" if land == "sh" else "Name", "")
         artikel = d.get("Artikel", "").replace("_", " ").strip()
+        if land == "hh" and artikel and not _hh_article_fits(_plain(raw), artikel):
+            artikel = ""
         if not artikel and (lk := re.fullmatch(r"\s*(?:Ensemble\s+)?\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*", raw)):
             artikel = lk.group(1).strip()
-        num = (d.get("Id") or d.get("ID") or "").strip()
+        num = (d.get("Id") or d.get("ID") or d.get("Nummer") or "").strip()
+        if not own_numbers:
+            num = ""
         qid = d.get("Wikidata", "").strip()
         rows.append(ListRow(id=num if num.isdigit() else "", name=_plain(raw), artikel=artikel,
                             adresse=_addr(_plain(d.get("Adresse", ""))), lat=_float(d.get("NS", "")),
                             lon=_float(d.get("EW", "")), bild=d.get("Bild", "").replace("_", " ").strip(),
                             commonscat=d.get("Commonscat", "").replace("_", " ").strip(),
                             wikidata=qid if re.fullmatch(r"Q\d+", qid) else "", page=page, section=section,
-                            beschreibung=d.get("Beschreibung", ""), datierung=_plain(d.get("Datierung", "")),
+                            beschreibung=(f"* Typ: {_plain(d.get('Typ', ''))}\n* Ensemble: {d.get('Ensemble', '').strip()}"
+                                          if land == "hh" else d.get("Beschreibung", "")),
+                            datierung=_plain(d.get("Datierung", "")),
                             ortsteil=_plain(d.get("Ortsteil", ""))))
     return rows
 
@@ -277,9 +355,11 @@ def fetch_land(client: CachedClient, gemeinde: str, land: str) -> tuple[list[Lis
     pages = [t.format(gemeinde) for t in LAND_START[land]]
     for t in _LINK.findall("\n".join(nav.values())):
         t = t.strip().replace("_", " ")
-        if t.startswith(prefix) and t not in pages and (land == "sh" and t.startswith(prefix + gemeinde)
+        if t.startswith(prefix) and t not in pages and (land in ("sh", "hh") and t.startswith(prefix + gemeinde)
                                                         or land == "sl" and t in nav.get(pages[0], "")):
             pages.append(t)
+        elif land == "sh" and t not in pages and t.startswith("Liste der Kulturdenkmale der ") and gemeinde[:5] in t:
+            pages.append(t)  # „… der Lübecker Altstadt (A–D)“
     texts = _wikitexts(client, pages)
     rows: list[ListRow] = []
     for title, text in texts.items():

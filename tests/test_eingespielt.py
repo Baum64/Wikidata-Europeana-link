@@ -117,3 +117,13 @@ def test_select_files_subfolders_without_ersetzt(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
     assert [E.label(p) for p in E.select_files(["2026-12-10"], [])] == \
         ["2026-12-10_Dde_Q183_neu_part01.txt", "bibliotheken/2026-12-10_Dde_Q183_neu_part01.txt"]
+
+
+def test_create_without_id_uses_label_and_place(tmp_path):
+    p = write(tmp_path, "\n".join(["CREATE", 'LAST\tLde\t"Palais Doeben"', "LAST\tP131\tQ432982",
+                                   'LAST\tP18\t"Palais.jpg"']), name="2026-12-22_CREATE_Q1724_frei_part01.txt")
+    c = E.parse_file(p)[0]
+    assert c.create_key is None and c.create_label == ("de", "Palais Doeben") and c.create_place == "Q432982"
+    found = {"label": {("de", "Palais Doeben", "Q432982"): ["Q1"]}}
+    assert E._create_status(c, found)[0] == E.ANGEKOMMEN
+    assert E._create_status(c, {"label": {}})[0] == E.FEHLT

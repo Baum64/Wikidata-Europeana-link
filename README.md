@@ -1139,6 +1139,67 @@ Alle anderen vorhandenen Beschreibungen bleiben. „Bibliothek in Hamburg“ ode
 `Dde` in QuickStatements überschreibt immer. Deshalb auch die `neu`-Datei zeitnah einspielen oder
 neu erzeugen.
 
+## Denkmale: Beschreibungen und mul-Labels
+
+```bash
+python -m glamsync descriptions --types denkmal --country Q40               # Dde
+python -m glamsync labels --source wikidata --types denkmal --country Q40   # Lmul
+```
+
+Pool: Items mit Kulturdenkmal-Status (P1435, je Staat in `denkmal_texte.DESIGNATIONS`, bisher
+Österreich, Italien, Polen, Tschechien, Niederlande, Belgien, Dänemark und Spanien), ohne Naturdenkmale und ohne Items, die zugleich Museum, Bibliothek oder Archiv sind.
+
+- **Dde** im Muster der Einrichtungen. Die Art ist das deutsche Label der genauesten P31-Klasse:
+  `neu`, `schaerfen` (kein Ort), `bundesland` (nur das Bundesland), `genauer` (nur das Artwort
+  wird ersetzt, z. B. „Denkmalgeschütztes Objekt in Baden (53258)“ → „Kapelle in Baden (53258)“;
+  nur durch eine Unterklasse des bisherigen Worts). Kollidieren Label und Beschreibung, wird die
+  Denkmalnummer (P2951) angehängt. In die Prüfdatei kommen mehrere Arten und Namen mit „ehem.“
+  (P31 meint dann oft die frühere Nutzung).
+- **Lmul** nur für Eigennamen: `frei`, wenn das Label dem Titel des Wikipedia-Artikels gleicht
+  oder die Form „<Art> <Ort aus der P131-Kette>“ hat; `pruefen` bei sonstigen Namen aus mehreren
+  Wörtern, aufgeteilt nach Muster in eigene Dateien (`…_pruefen_<gruppe>`): `eigenname` (Gebäudetyp +
+  Eigenname: „Villa Ghedini“, „Gasthof Krippe“), `patrozinium` („chiesa di San Michele“), `sakral`,
+  `archaeologie`, `denkmal`, `ohne_eigenname` („palazzo comunale“, „Cascina Nuova“), `sonstige`.
+  `eigenname` ist freigegeben (`FREE_GROUPS`) und kommt als `…_eigenname_frei` ohne Kommentarzeichen;
+  Adressen („Casa Piazza Garibaldi“), zwei Arten („Palazzo Castello“) und Himmelsrichtungen zählen nicht dazu.
+  Listenbeschreibungen wie „Wohnhaus, ehem. Pfarrhof“ oder „Bürgerhaus“ werden nur gezählt.
+
+Pilot Österreich am 23.12.2026 (40.135 Items): Dde genauer 8.763, schaerfen 581, neu 355,
+bundesland 265, pruefen 1.375; Lmul frei 531, pruefen 1.670 (beschreibend 8.673, einzelwort 7.808).
+Italien am 23.12.2026 (71.412 Items; Q26971668, Südtirol Q18946666, Q3323404; ohne Denkmalnummer,
+Doppel daher in die Prüfdatei): Dde neu 29.396, schaerfen 16.407, genauer 1.028, bundesland 476,
+pruefen 4.901 (kein_typ 6.563, meist nur P31 „Immobilie“); Lmul frei 288, pruefen 19.058. Widerspricht
+die bisherige Art P31 („Castello …“ als „Kirchengebäude in Italien“), kommt der Vorschlag in die Prüfdatei.
+Polen am 23.12.2026 (93.989 Items; zabytek nieruchomy Q29940414 und weitere Register, ohne Nummer; Woiwodschaften
+als `bundesland`): Dde neu 40.370, schaerfen 32.976, genauer 394, bundesland 327, pruefen 7.118 (kein_typ 7.857,
+meist nur P31 „Baudenkmal“); Lmul frei 77, eigenname 350, pruefen u. a. `titel_mit_ort` 1.595 (Wikipedia-Titel
+„Pałac w Oleśnicy“: Ort im Lokativ, als mul fraglich). Listenartikel zählen nicht als Titel.
+Tschechien am 23.12.2026 (48.273 Items; Q385405, Teile Q30118385/Q30118401, Q649434; ohne Denkmalzonen):
+Dde neu 20.587, schaerfen 18.604, genauer 142, pruefen 6.740; Lmul frei 393, eigenname 156. Seitdem gilt ein
+Wikipedia-Titel nur, wenn das Label nichts Beschreibendes hat („Dům čp. 291“), und ein Titel mit Klammerzusatz
+nur für die Gruppe `eigenname` („Burg Hardegg (Niederösterreich)“, nicht „Boží muka (…)“).
+Niederlande am 24.12.2026 (69.804 Items; Rijksmonument Q916333, Ensembles, Gemeinde- und Provinzdenkmale; bei Doppel
+die Rijksmonument-Nummer P359): Dde neu 37.774, schaerfen 20.896, genauer 885, bundesland 9, pruefen 2.232;
+Lmul frei 444, eigenname 213. Niederländische Labels mit Straßennamen („Gemaal Haarlemmerweg“) kommen in die
+Prüfdatei, „watertoren Nijmegen“ (Art + Ort) zählt nicht als Eigenname. „in Utrecht“/„in Groningen“ gelten als Stadt.
+Vorschläge, die der bisherigen Beschreibung gleichen, werden weggelassen.
+Belgien am 24.12.2026 (7.244 Items; Register Flanderns, Walloniens, Brüssels und der DG, ohne bewegliche „topstukken“
+und Landschaften; ohne Nummer): Dde neu 2.808, schaerfen 2.611, genauer 137, bundesland 10, pruefen 664; Lmul frei 159,
+eigenname 51 (473 Items mit verschiedenen nl/fr-Labels bekommen kein Lmul). Zweisprachige Brüsseler Gemeinden stehen
+mit dem französischen Namen („Uccle“ statt „Uccle/Ukkel“), ein Staatsname in Landessprache („…, Belgique“) wird bei
+`genauer` mit ersetzt.
+Dänemark am 24.12.2026 (32.062 Items; fredet fortidsminde Q12312385, fast nur Hügelgräber, und fredet bygning
+Q21436546; bei Doppel die Fredningsnummer P3596): Dde schaerfen 20.785 (meist „Hügelgrab in Dänemark“ → „Hügelgrab in
+Thisted, Dänemark“), neu 8.571, genauer 13, pruefen 281 (kein_ort 1.431: nur Koordinaten, kein P131). Weil viele
+Fortidsminder den Flurnamen tragen, bekommen 19.381 Vorschläge die Nummer. „archäologisches Erbe“ (Q3395377) heißt
+„archäologische Stätte“. Lmul frei 40; Flurnamen („Oustrup Skov“, „Vallø Grd.“) als eigene Prüfgruppe `flurname` (3.837).
+Österreich am 24.12.2026 neu erzeugt (nach dem Einspielen von neu/schaerfen): Dde genauer 7.263, bundesland 252,
+pruefen 1.388; Lmul frei 817 (alt 850: 38 entfallen nach der strengeren Titelregel, z. B. „St. Martin“, „Graf-Wilhelm-Straße 9“).
+Spanien am 24.12.2026 (93.177 Items; BIC und 20 Register der Autonomen Gemeinschaften, je Status eine Abfrage; bei Doppel
+der BIC-Code P808): Dde neu 34.227, schaerfen 29.397, genauer 2.148, bundesland 36, pruefen 7.628 (kein_typ 16.267, meist
+P31 „Baukonstruktion“ im Inventar Valencias). Feste mit BIC-Status (`NON_MONUMENT`) werden übergangen. Lmul frei 324,
+eigenname 1.338; 12.825 Items mit verschiedenen es/ca/eu/gl-Labels bekommen kein Lmul.
+
 ## Ort (P625, P131, P6375, P281): Items mit deutscher ISIL
 
 ```bash
@@ -2325,6 +2386,81 @@ Kreissparkasse Celle (Q142285156), Garnisonkirche Celle (Q106693480 – stattdes
 Code-Änderungen dabei: Items mit mehreren Denkmalen dieses Laufs bekommen kein P571/P18/P625/P6375
 (Celle Q142387872 bekam zwei Baujahre, Lüneburg Q123141757 vier Bilder); Neuanlage-Vorschläge, deren Commons-Kategorie
 schon an einem Item hängt, gehen nach `denkmale_dublette_pruefen` (`create_dupe`); „3 -5“ → „3–5“.
+Seit dem Einspielen: Neuanlagen der vier Städte angelegt; drei Salzgitter-Neuanlagen scheiterten, weil ihr
+`Sdewiki` eine Weiterleitung auf einen Abschnitt war (Nachtrag ohne Sitelink eingespielt). Solche Weiterleitungen
+gelten jetzt als „kein Artikel“ (`wplisten.section_redirects`).
+
+### Fünf weitere Städte (Lauf 22.12.2026 abends, nichts eingespielt)
+
+Göttingen (Q3033), Oldenburg (Q2936), Osnabrück (Q2916), Wolfsburg (Q3014), Goslar (Q3896); Ausgabe ebenfalls in
+`out/2026-12-22` (`GLAMSYNC_DATE=2026-12-22` legt das Datum der Ausgabe fest).
+
+| Stadt | sicher (P7900) | Neuanlagen frei | Ergänzungen an vorhandenen Items | Vorschläge gesamt |
+|---|---:|---:|---|---:|
+| Göttingen | 175 von 178 | 9 | – | 110 |
+| Oldenburg | 13 von 14 | 4 | Dragoner-Denkmal Q19962183 | 11 |
+| Osnabrück | 40 von 43 | 18 | – | 92 |
+| Wolfsburg | 9 | 8 | Kapelle Almke Q114562638 | 43 |
+| Goslar | 14 von 17 | 17 | Kapelle am Alten Friedhof Q140392792 | 800 |
+
+Auskommentiert: Bahnhöfe als Betriebsstelle (Osnabrück Hbf, Oldenburg Hbf, Goslar, Vienenburg), Pfalz Grona
+(Denkmal ist nur der Gedenkstein), Gedenktafel statt Institutsgebäude, Friedenskirche statt Turm auf dem Hagenberg,
+Sammelartikel „Jüdische Friedhöfe in Osnabrück“, Lagerhalle und Mönchehaus Museum (Einrichtung statt Gebäude);
+P571 für Heger Friedhof und Löwenpudel; ein Foto, das vor allem den Dom zeigt. Nicht neu angelegt: Klosterkirchenruine
+Riechenberg (Teil von Q1775854), Maria Königin des Friedens Sutthausen (nur Orgelfotos).
+
+Code-Änderungen dabei: „Oldenburg (Oldb), Stadt“ wird als „Oldenburg“ erkannt (vorher alle 436 Denkmale
+`andere_gemeinde`); scheitert die ISIL-Abfrage des GLAM-Teils, bleibt der Denkmal-Teil erhalten
+(nachholen mit `--teile glam`, am 22.12. abends noch HTTP 503).
+
+### Hamburg und drei kleinere Städte (Lauf 22./23.12.2026, nichts eingespielt)
+
+**Hamburg (Q1055)** ist das dritte Landesprofil ohne Denkmalatlas: 108 Wikipedia-Stadtteillisten
+(Vorlage „Denkmalliste Hamburg Tabellenzeile“) mit Nummer = P1822 (Denkmalliste Hamburg Objekt-ID), P1435 =
+Kulturdenkmal in Hamburg (Q28661501), Quelle die Wikipedia-Liste. 18 656 Denkmale (1362 Ensembles); in Wikidata
+trugen erst 545 Items eine P1822. Ergebnis: 158 sichere Zuordnungen (8 auskommentiert: Person Gustav Falke,
+Begriffsartikel Brack/Bismarckdenkmal/Fernmeldeamt, Begriffsklärung, Literaturhaus, zwei Bahnhöfe),
+`P1822_Q1055_frei` (12 vorhandene Items ohne Nummer, darunter eine Serie Hamburger Kirchen-Items ohne Koordinate
+Q1085667xx) und `CREATE_Q1055_denkmale_frei` (7). Die übrigen 1971 Neuanlage-Vorschläge sind ungeprüft und
+dublettenträchtig: viele Hamburger Objekte haben Items ohne P1822 oder ohne Koordinate, Kirchen stehen in der
+Liste oft unter mehreren Nummern (Kirche, Turm, Ensemble).
+
+**Herzberg am Harz (Q503181), Osterode am Harz (Q327727), Bassum (Q501865):** `CREATE_…_frei` 4/9/2; bei Bassum
+entfiel die OSM-Stufe (Overpass 502).
+
+Code-Änderungen dabei: Landesprofil `hh` (Hamburger Typen in `config/denkmal_typen.yaml`, Zusätze in Klammern
+und nach Komma entfallen; „Artikel“ zählt nur, wenn der Kopf der Bezeichnung zum Titel passt – die Kandelaber
+verweisen auf „Adolphsbrücke“); Ortsteile „Hamburg-Altstadt“ ↔ Liste „Altstadt“; interne Schlüssel „wp-…“ werden
+nie als ID geschrieben; `_sh_info` liest bei leerem Wert nicht in die nächste Zeile; `sitelinks()` folgt
+einfachen Weiterleitungen (Wikidata tut es trotz `redirects=yes` nicht) und behandelt Rotlinks sowie
+Weiterleitungen ohne Item als „kein Artikel“ (sonst scheitert die Neuanlage am Sdewiki).
+
+### Delmenhorst, Wilhelmshaven, Hameln, Emden, Stade (Lauf 23.12.2026, nichts eingespielt)
+
+Ausgabe in `out/2026-12-23` (`--teile denkmale`, ISIL weiter 503). `CREATE_…_frei`: Delmenhorst (Q3907) 3,
+Wilhelmshaven (Q3857) 8, Hameln (Q4062) 8, Emden (Q4174) 9, Stade (Q6949) 12. Drei Vorschläge gab es schon als
+Item ohne Koordinate (St.-Martini-Kirche Hilligsfeld, St.-Annen-Kapelle Wangelist, Kriegerdenkmal
+Güldenstern-Bastion): ID, Schutzstatus und Koordinate in `P7900_Q4062_frei` / `P7900_Q6949_frei`. Aus den
+sicheren Treffern auskommentiert: Bahnhof Hameln (Stations-Item) und Kunsthalle Wilhelmshaven (Einrichtung);
+Burg Kniphausen bekommt die Gruppe 35135218 statt des Marstalls. Bei Emden entfiel die OSM-Stufe (Overpass 502).
+
+Code-Änderung dabei: Datensätze mit Rechtsstatus „Ehemaliges Denkmal“ (`Monument.is_former`) werden vor dem
+Abgleich verworfen – in Stade hing sonst eine ehemalige Häuserzeile mit P1435 an einem Einzelhaus-Item.
+
+### Übrige Städte Niedersachsens ab 20.000 Einwohnern (Lauf 23./24.12.2026, nichts eingespielt)
+
+55 Städte (`--teile denkmale`, `GLAMSYNC_DATE=2026-12-23`), Ausgabe in `out/2026-12-23`: `CREATE_<Q>_denkmale_frei`
+(257 Items in 43 Städten, nur eigenständige benennbare Objekte – Kirchen, Kapellen, Friedhöfe, Denkmäler, Mühlen,
+Herrenhäuser, Rathäuser, Türme –, jeweils mit Dublettenprüfung: 75 m, Volltext, Items ohne Koordinate) und die
+Sammeldatei `statements_sicher_niedersachsen_rest` (2972 Aussagen, live gegen Wikidata abgeglichen). Aus den
+sicheren Treffern auskommentiert: Bahnhöfe, Einrichtungen (Justizvollzugsanstalten, Jugendherberge, Klöster als
+Gemeinschaft), Typ- und Namenskonflikte. Nicht durchgesehen: die `*_pruefen`-Dateien und die zurückgestellten
+Wohn- und Wirtschaftsbauten.
+
+Code-Änderungen dabei: `place_key` vergleicht Gemeindenamen tolerant („Nienburg (Weser)“ = „Nienburg/Weser“,
+„Buchholz i.d.N.“, „Neustadt am Rübenberge,St.“) – vorher galt dort alles als „andere_gemeinde“; die
+Wikipedia-Listen heißen nach dem Artikeltitel („Lingen (Ems)“, „Leer (Ostfriesland)“), `wplisten.article_title`
+liest ihn aus Wikidata.
 
 ## mul-Labels für Unternehmen (`labels --source firmen`, EU)
 
@@ -2920,7 +3056,9 @@ glamsync/
                             # gleif.py (LEI-Sätze über die API, Mutter aus der Golden Copy)
                             # esef.py (ESEF-Jahresberichte von filings.xbrl.org)
                             # denkmalatlas.py (DenkXweb-Datensätze), wplisten.py (Wikipedia-Denkmallisten,
-                            # Sitelinks, Commons-Prüfung), osm.py (Overpass, nur Verknüpfungen)
+                            # Sitelinks, Commons-Prüfung), osm.py (Overpass, nur Verknüpfungen),
+                            # bldam.py (amtliche Denkmalliste Brandenburg, PDF je Kreis),
+                            # blfd.py (amtliche Denkmalliste Bayern, PDF je Gemeinde)
   normalize.py              # ID-Formate
   match.py                  # Zuordnung und Klassifikation (ohne Netz, getestet)
   registry.py               # Registerabgleich über Name + Website (ohne Netz, getestet)
@@ -2933,6 +3071,10 @@ glamsync/
   company_labels.py         # mul-Labels für Items mit LEI ohne de/mul (labels --source firmen)
   denkmale.py               # Baudenkmale einer Gemeinde in Niedersachsen ↔ Wikidata (Logik ohne Netz, getestet)
   glam_gemeinde.py          # ISIL-Einrichtungen einer Gemeinde ↔ Wikidata (denkmale --teile glam)
+  brandenburg.py            # Baudenkmale Brandenburg: amtliche Liste ↔ Wikipedia ↔ Wikidata (brandenburg-denkmale)
+  sachsenanhalt.py          # Kulturdenkmale Sachsen-Anhalt (P9148) über sachsen.py mit Profil (sachsen-anhalt-denkmale)
+  bayern.py                 # Baudenkmäler Bayern (P4244): Wikipedia-Listen + amtliche Liste/Baujahr (bayern-denkmale)
+  thueringen.py             # Kulturdenkmale Thüringen (ohne ID) über Wikidata-Feld/Artikel der Listen (thueringen-denkmale)
   geo.py                    # UTM 32N → WGS84, Punkt in Fläche, Abstand
   locations.py              # Ort aus dem ISIL-Verzeichnis (ohne Netz, getestet)
   contacts.py               # Telefon/E-Mail aus dem ISIL-Verzeichnis (ohne Netz, getestet)
@@ -3087,3 +3229,243 @@ an P227 bekommen keine eigene Fundstelle.
 Ohne QuickStatements, nur im Bericht: DE 141 Beginn = Umbenennung, 25 Items mit mehreren GND-Sätzen,
 10 Wiedereröffnungen, 23 Umzüge im Freitext. Die P571-Löschungen vom 29.11. (`enrich`) sind schon
 eingespielt; die neue Löschdatei enthält nur Fälle, die die alte Regel nicht erkannte.
+
+### Schleswig-Holstein: Lübeck, Flensburg, Neumünster, Norderstedt, Schleswig, Husum, Rendsburg, Itzehoe (Lauf 24.12.2026)
+
+`wplisten.parse_land_rows` erkennt für SH auch stadteigene Zeilenvorlagen („Denkmalliste Lübeck Tabellenzeile“), und
+`fetch_land` folgt Teillisten wie „Liste der Kulturdenkmale der Lübecker Altstadt (A–D)“. Eingespielt wird nichts: Die
+sicheren Aussagen liegen gebündelt in `out/2026-12-24/2026-12-24_statements_sicher_schleswig_holstein.txt` (acht Städte;
+Bahnhofs-, Hotel- und Wohnplatz-Treffer ausgeschlossen). Die Neuanlagen sind von Hand kuratiert (die SH-Bezeichnungen sind meist Freitext ohne
+Typ; die P31-Klasse wurde je Objekt gesetzt, nicht über `denkmal_typen.yaml`): 44 benennbare Einzelobjekte in
+`2026-12-24_CREATE_<Q>_denkmale_frei_part01` (Lübeck 10, Flensburg 15, Husum 3, Rendsburg 13, Itzehoe 3). Wohnhäuser,
+Kaufmannshöfe und namenlose Nebengebäude bleiben zurückgestellt; 6 Kandidaten fielen nach der Dublettenprüfung
+(75 m + Volltextsuche) weg, z. B. Arsenal Rendsburg und Johannsen Rum in Flensburg.
+
+### Schleswig-Holstein: 22 weitere Städte ab 15.000 Einwohnern (Lauf 24.12.2026, nichts eingespielt)
+
+Elmshorn, Pinneberg, Wedel, Ahrensburg, Geesthacht, Reinbek, Bad Oldesloe, Kaltenkirchen, Quickborn, Heide, Bad Schwartau,
+Schenefeld, Mölln, Uetersen, Glinde, Bad Segeberg, Eutin, Schwarzenbek, Preetz, Bargteheide, Neustadt in Holstein,
+Bad Bramstedt. Sichere Aussagen gebündelt in `2026-12-24_statements_sicher_schleswig_holstein_rest.txt` (934 Zeilen).
+Neuanlagen kuratiert: 15 Items in 8 Städten (`CREATE_<Q>_denkmale_frei_part01`); Zeilen ohne Objektnummer (`wp-…`,
+Pinneberg) werden nie vorgeschlagen. Zwei Kandidaten fielen als Dubletten weg (Buntenskampschule Geesthacht, Kriegerdenkmal
+Mölln).
+
+### Lübeck: eigene Denkmalnummern sind keine P6102 (Korrektur 25.12.2026)
+
+Die Hansestadt Lübeck führt eine eigene Denkmalliste (Vorlage „Denkmalliste Lübeck Tabellenzeile“). Deren `Id` ist
+keine Objektnummer des Landesamts; die Nummern kollidieren mit Objektnummern anderer Orte (vor allem Eutin und Kreis
+Ostholstein). Der Lauf vom 24.12. hatte deshalb 1.047 Lübecker Zeilen über P6102 fremden Items zugeordnet („vorhanden“)
+und deren Bild, Commons-Kategorie, Anschrift und P1435 vorgeschlagen; außerdem 67 Lübecker Nummern als P6102 an
+Lübecker Items und P6102 als Beleg. Seitdem liest `parse_land_rows` aus stadteigenen Vorlagen keine Nummer (Schlüssel
+`wp-…`, Beleg Wikipedia-Liste). Korrektur: `out/2026-12-25/2026-12-25_denkmale_Q2843_luebeck_loeschen_part01.txt`
+(763 Löschbefehle, nur Werte, die jetzt in Wikidata stehen) und danach `…_luebeck_referenz_neu_part01.txt` (86 Aussagen
+der richtigen Items mit Wikipedia-Beleg statt P6102). Die anderen 29 Städte und Kiel: alle Zuordnungen über P6102 liegen in der Gemeinde.
+
+## Berliner Kulturdenkmale (`berlin-denkmale`, seit 25.12.2026)
+
+```bash
+python -m glamsync berlin-denkmale
+```
+
+Der WFS „Denkmale“ des Landes (gdi.berlin.de, Lizenz dl-de/zero-2.0) enthält nur Nummer, Art und Fläche; 8.290 der
+8.319 Objekte haben schon ein Item mit P2424. Ergänzt werden deshalb nur vorhandene Items, aus den 113 Wikipedia-Listen
+„Liste der Kulturdenkmale in Berlin-…“ (`glamsync/berlin.py`): P6375 (Baudenkmale mit Hausnummer), P571 (nur ein
+einzelnes Jahr am Anfang der Beschreibung), P18 (nur vorhandene Commons-Dateien, nur in einer Listenzeile verwendet),
+P625. Zuordnung nur über die Nummer; Nummern an mehreren Items, Items mit mehreren Nummern und Zeilen, deren Koordinate
+mehr als 300 m vom Item liegt, kommen nicht in die freien Dateien. Zeilen mit Bestandteilen (rowspan) liefern weder
+Baujahr noch Bild, weil Beschreibung und Bild der ersten Unterzeile zu einem Teil gehören.
+
+Lauf 25.12.2026: 8.275 Zeilen, 7.972 zugeordnet, 76 zu weit entfernt, 114 mehrdeutig, 72 ohne Item. Frei: P6375 4.619,
+P571 1.160, P18 527, P625 1; Prüfdateien: P571 2.109 (Zeiträume, „um …“), P6375 51 (Klammerzusätze), P18 3. Nichts eingespielt.
+
+## Sächsische Kulturdenkmale (`sachsen-denkmale`, seit 25.12.2026)
+
+```bash
+python -m glamsync sachsen-denkmale
+```
+
+Wie `berlin-denkmale`, für die rund 91.000 Items mit Objekt-ID des LfD Sachsen (P1708); Quelle sind die 1.421
+Wikipedia-Listen mit der Vorlage „Denkmalliste Sachsen Tabellenzeile“ (`glamsync/sachsen.py`). Zusätzliche Gegenprobe:
+Nennt das Wikidata-Feld der Zeile ein anderes Item, kommt der Fall in die Prüfdatei. Anschrift mit der Gemeinde aus P131
+(Stufe mit Gemeindeschlüssel P439); Adressen in Klammern („(Flurstück …)“) entfallen. P571 nur, wenn Datierung-sort ein
+einzelnes Jahr ist und die Datierung damit beginnt, ohne „ältere“, „Kern“, „Teil“.
+
+Lauf 25.12.2026: 108.796 Zeilen, 103.724 Nummern; 86.517 zugeordnet, 792 Prüffälle (Abstand > 300 m oder abweichendes
+Wikidata-Feld), 3.160 mehrdeutig, 13.255 Nummern ohne Item. Frei: P18 12.884, P625 3.296, P6375 1.893, P571 123;
+Prüfdateien: P571 3.195, P6375 220, P18 152, P625 6. Nichts eingespielt.
+
+### Neuanlagen (`sachsen-denkmale --neuanlagen N`, Pilot 25.12.2026)
+
+```bash
+python -m glamsync sachsen-denkmale --neuanlagen 100
+```
+
+Vorschläge (CREATE) für LfD-Nummern ohne Item, auch ohne veraltete P1708 – wie in Niedersachsen/Schleswig-Holstein
+(`denkmale.create_block`, Landesprofil `Q1202`: P1708, P1435 Q19413851, Beleg Wikipedia-Liste). Ausgeschlossen:
+historische Listenfassungen (Jahr im Titel), Zeilen mit `ehemalig`, Sachgesamtheiten und Denkmalschutzgebiete, Zeilen
+ohne Koordinate, ohne Ort (Ort aus dem Listentitel, Gemeinde mit Schlüssel 14… eine oder zwei P131-Stufen darüber),
+ohne Bild auf Commons und ohne Artikel, Bautyp ohne QID sowie Wohnhäuser/Gastronomie (`zurueckstellen`). Bautyp aus dem
+Namenskern (`short_name`: Teil nach Doppelpunkt, ohne „(ehem.)“, bis Klammer, Komma, „mit“, „in geschlossener
+Bebauung“; Werktitel in „…“ bleiben ganz); „Denkmal für die Gefallenen …“ → Kriegerdenkmal. Label nach der
+Konvention; beschreibende Bezeichnungen (Gefallenendenkmale, „Zwei …“, „Vierseitige …“, > 60 Zeichen, sachsenweit
+≥ 3 Mal) zählen nicht als Eigenname. Commonscat nur, wenn sie den Bautyp nennt und nur in dieser Zeile steht. P1810 mit
+der vollen Listenbezeichnung, P361 zur Sachgesamtheit, wenn deren Nummer genau ein Item hat.
+
+Artikel: Feld „Artikel“ oder Link am Namensanfang. Hat der Artikel ein Item, gibt es kein CREATE, sondern einen
+P1708-Vorschlag für dieses Item (`P1708_Q1202_artikel_item_pruefen`). Dublettenprobe vor jedem Vorschlag: Items ohne
+P1708 im Umkreis von 50 m (Namenswort gemeinsam oder ≤ 15 m), Item gleichen Labels im Ort, Artikel mit dem Label oder
+„<Name> (<Gemeinde>)“ als Titel → Prüfdatei; sieht ein Umkreis-Item nach demselben Objekt aus (gemeinsames Namenswort,
+Bautyp im Label ≤ 25 m oder gleiche Anschrift; nicht Orte, Straßen, Orgeln, Bahnhofs-Items, Einrichtungen, Bäume),
+steht im Block zusätzlich eine auskommentierte P1708-Zeile für dieses Item.
+
+Pilot 25.12.2026 (höchstens 3 je Gemeinde, Kirchen, Schulen, Rathäuser, Denkmale usw. zuerst): 69 frei, 31 Prüffälle
+(13 mit P1708-Alternative), 6 Artikel mit Item. Sitelinks: keiner (alle verlinkten Artikel haben schon ein Item).
+Nichts eingespielt.
+
+Alle Kandidaten (`--neuanlagen 2000 --alle`, 25.12.2026, Dateien `…_CREATE_Q1202_denkmale_neu_*`, enthalten die
+Pilotfälle): 690 Kandidaten → 473 frei, 137 Prüffälle (42 mit P1708-Alternative, immer Prüffall), 79 Artikel mit Item
+(`P1708_Q1202_artikel_item_pruefen`). Frei: P18 473, P6375 352, P571 68, P373 37, P361 16; kein Sitelink. Labels mit
+mehreren Hausnummern „3; 5“ → „3/5“, bleibt Label + Ort doppelt, kommt die LfD-Nummer dazu. Nichts eingespielt.
+
+## Brandenburgische Baudenkmale (`brandenburg-denkmale`, seit 25.12.2026)
+
+```bash
+python -m glamsync brandenburg-denkmale                          # Ergänzungen für vorhandene Items
+python -m glamsync brandenburg-denkmale --neuanlagen 100         # Pilot: höchstens 3 je Gemeinde
+python -m glamsync brandenburg-denkmale --neuanlagen 3000 --alle # alle Kandidaten (…_denkmale_neu_*)
+```
+
+Abgleich von drei Beständen (`glamsync/brandenburg.py`):
+
+- **Amtliche Denkmalliste des Landes Brandenburg** (Q1188463): eine PDF je Landkreis/kreisfreie Stadt auf
+  [bldam-brandenburg.de](https://bldam-brandenburg.de/denkmalinformationen/denkmalliste/), Stand 01.01.2026.
+  `glamsync/sources/bldam.py` lädt die 18 PDFs (Cache `cache/bldam/`, 30 Tage) und zerlegt Teil D „Bau- und
+  Kunstdenkmale“ aus dem Layout-Text von `pypdf` (Spalten aus der Kopfzeile, auch mit sorbischem Ortsnamen;
+  Folgezeilen setzen die Spalten fort, Silbentrennung wird aufgelöst, Einträge ohne Nummer „siehe Landkreis …“ fallen
+  weg): 14.393 Nummern mit Ort, Gemeinde, Anschrift, Bezeichnung. Bodendenkmale, Grabungsschutzgebiete und
+  Denkmalbereiche bleiben draußen.
+- **Wikipedia-Listen** mit der Vorlage „Denkmalliste Brandenburg Tabellenzeile“ (434 Gemeindelisten): Koordinate,
+  Bild, Commons-Kategorie, Artikel, Wikidata. Zeilen mit `Id-Anzeige` ≠ `Id` sind Teilobjekte der BLDAM-Datenbank
+  (4.655 Nummern, nicht in der amtlichen Liste) und werden nicht verwendet.
+- **Wikidata**: BLDAM-Objekt-ID P2081 (Stand 25.12.2026: 4.458 Nummern; 4.336 davon amtlich, 10.057 amtliche Nummern
+  ohne Item, 122 Wikidata-Nummern nicht in der amtlichen Liste → Bericht, Status `nicht_amtlich`).
+
+Ergänzungen (Gegenprobe wie Sachsen/Berlin: Item > 300 m von der Listenkoordinate oder Wikidata-Feld nennt ein
+anderes Item → Prüfdatei; Nummern an mehreren Items oder Items mit mehreren Nummern → nur Bericht):
+P18 (Bild nur in einer Zeile, auf Commons vorhanden), P625 (Beleg Wikipedia-Liste), P6375 aus der **amtlichen**
+Anschrift „Straße Nr., <Gemeinde>“ (nur eine Hausnummer bzw. Nummernfolge, ohne Komma, Klammer, „und“; Beleg
+S248 Q1188463 + S2081), P2081 für Items, die das Wikidata-Feld einer Zeile nennt (`P2081_Q1208_liste_wikidata_*`,
+Beleg Wikipedia-Liste; Prüffall bei vorhandener P2081, > 300 m, ohne Koordinate, mehreren Zeilen oder Klasse Ort,
+Organisation u. ä.).
+
+Lauf 25.12.2026: 4.202 zugeordnet, 78 Prüffälle, 56 mehrdeutig. Frei: P6375 1.432, P18 244, P625 239, P2081 38;
+Prüfdateien: P2081 11, P18 5, P625 1. Freie Dateien ohne Kommentarzeilen. Nichts eingespielt.
+
+Neuanlagen wie `sachsen-denkmale --neuanlagen` (Landesprofil `Q1208`: P2081, P1435 Q85101354 „Baudenkmal in
+Brandenburg“ mit P2868 und P1810 = volle amtliche Bezeichnung; Beleg der Aussagen außer P625/P18 die Denkmalliste mit
+S2081). Kandidaten: amtliche Nummern ohne Item (alle Ränge) mit Wikipedia-Zeile, Koordinate, Bild auf Commons oder
+Artikel, Bautyp mit QID, nicht zurückgestellt (Wohnhaustypen, Gastronomie), keine Sammeleinträge („Alle Windmühlen
+…“). Name und Anschrift aus der amtlichen Liste. P131 = Ortsteil (Item mit P131 Gemeinde und dem Ortsnamen der
+Liste, Ortsteil oder Siedlung), sonst die Gemeinde; Gemeinde über Label, Alias oder dewiki-Titel in Varianten
+(„Bad Freienwalde (Oder)“ = „Bad Freienwalde“, „Fürstenwalde/Spree“, „Märkisch-Linden“) und eindeutig über den
+Kreisschlüssel (AGS 12051 … 12073, „Mittenwalde“ LDS/UM). Beschreibung und Anschrift mit dem amtlichen
+Gemeindenamen. Dublettenprobe und P2081-Alternativen wie in Sachsen (`P2081_Q1208_artikel_item_pruefen`).
+Brandenburg-Bautypen in `config/denkmal_typen.yaml` ergänzt (Gehöft, Gutsanlage, Wegweiser, Chausseehaus, Bock-/
+Holländerwindmühle, Sowjetisches Ehrenmal …; QIDs über die dewiki-Artikel; „gehöft“ zählt als Wortende-Typ);
+Amtsgericht und Bahnhof bewusst ohne QID (Institution bzw. Betriebsstelle).
+
+Pilot 25.12.2026 (`--neuanlagen 100`): 2.325 Kandidaten (4.453 zurückgestellt, 1.427 Bautyp ohne QID, 1.122 ohne
+Bild/Artikel, 528 ohne Wikipedia-Zeile, 179 ohne Koordinate) → 81 frei, 19 Prüffälle (5 mit P2081-Alternative),
+15 Artikel mit Item. Nichts eingespielt.
+
+## Kulturdenkmale in Sachsen-Anhalt (`sachsen-anhalt-denkmale`, seit 25.12.2026)
+
+```bash
+python -m glamsync sachsen-anhalt-denkmale                          # Ergänzungen + P9148 aus dem Wikidata-Feld
+python -m glamsync sachsen-anhalt-denkmale --neuanlagen 100         # Pilot: höchstens 3 je Gemeinde
+python -m glamsync sachsen-anhalt-denkmale --neuanlagen 8000 --alle # alle Kandidaten (…_denkmale_neu_*)
+```
+
+Kulturdenkmal-ID Sachsen-Anhalt P9148 (Stand 25.12.2026: 5.385 Nummern). Quelle sind die 371 Wikipedia-Listen mit der
+Vorlage „Denkmalliste Sachsen-Anhalt Tabellenzeile“ (rund 36.000 Nummern); sie beruhen auf dem Denkmalverzeichnis, das
+nur als Antwort auf Kleine Anfragen im Landtag veröffentlicht ist (Drs. 6/3905 von 2015, Nachträge Drs. 7/5874 von
+2020). Das Denkmalinformationssystem des Landesamts ist kein offener Datensatz, eine amtliche Gegenprobe wie in
+Brandenburg gibt es daher nicht.
+
+Ablauf über `sachsen.run`/`sachsen.create` mit Landesprofil (`sachsen.Profil`; Sachsen = `SN`, Sachsen-Anhalt =
+`sachsenanhalt.ST`: P9148, Gemeindeschlüssel 15…, P1435 Q85102127, Beleg Wikipedia-Liste). Besonderheiten
+(`glamsync/sachsenanhalt.py`): IDs mit Leerzeichen („094 06227“) werden normalisiert; 11- oder 14-stellige Nummern
+sind Teilobjekte. Ortsteil aus dem Feld oder der letzten Abschnittsüberschrift vor der Zeile („=== [[Osternienburg]]
+===“); P131 nur dann auf den Ortsteil, wenn ein Ortsteil-/Siedlungs-Item mit dem Namen in der Gemeinde eindeutig
+ist (gilt jetzt auch in Sachsen für Gemeindelisten). Listentitel: Unterseiten („Halle (Saale)/Altstadt“ → Halle),
+„im Stadtteil …“, Straßenlisten „Breite Straße (Wernigerode)“, Begriffsklärung „Huy“ → „Huy (Gemeinde)“.
+Neuanlagen nur für Ausweisungsart Baudenkmal oder Kleindenkmal mit achtstelliger Nummer, nicht für Sammelzeilen
+(„Denkmale“, „Grabsteine“ …); geteilte Commons-Kategorien werden kein Label (auch Sachsen, Brandenburg). P9148 für
+Items, die das Wikidata-Feld einer Zeile nennt (`P9148_Q1206_liste_wikidata_*`). Freie Dateien von `run`/`create`
+haben seit 25.12.2026 keine Kommentarzeilen mehr (auch Sachsen). Sachsen-Anhalt-Bautypen in
+`config/denkmal_typen.yaml` ergänzt (Ackerbürger-/Kaufmanns-/Tagelöhnerhaus zurückgestellt, Distanzstein, Mühlenhof,
+Taubenturm, Stellwerk …).
+
+Lauf 25.12.2026: 5.170 zugeordnet, 72 Prüffälle, 72 mehrdeutig, 30.637 Nummern ohne Item. Frei: P6375 2.251, P18 1.361,
+P625 1.347, P571 309, P9148 147; Prüfdateien: P571 245, P6375 62, P9148 39, P18 5, P625 2. Sammeldatei
+`2026-12-25_statements_sachsen_anhalt_denkmale_frei` (5.415). Neuanlagen: 6.330 Kandidaten (7.992 zurückgestellt,
+7.259 ohne Bild/Artikel, 3.661 andere Ausweisungsart, 2.287 Teilobjekte, 1.607 Bautyp ohne QID, 1.124 ohne
+Koordinate, 375 ohne Ort); Pilot 78 frei, 22 Prüffälle (12 mit P9148-Alternative), 19 Artikel mit Item. Nichts
+eingespielt.
+
+## Baudenkmäler in Bayern (`bayern-denkmale`, seit 25.12.2026)
+
+```bash
+python -m glamsync bayern-denkmale            # Ergänzungen + P4244 aus dem Wikidata-Feld
+python -m glamsync bayern-denkmale --amtlich  # Baujahr (P571) und Abgleich mit der amtlichen Denkmalliste (BLfD-PDFs)
+```
+
+Aktennummer des BLfD P4244 (D-x-xx-xxx-n; E-… Ensembles, D-x-xxxx-xxxx Bodendenkmäler), P1435 Q17297633. Wikidata
+kennt rund 165.000 Aktennummern, fast alle mit Koordinate und P131, aber nur 66.000 mit Bild und 4.300 mit Baujahr.
+Quellen: die 2.301 Wikipedia-Listen mit „Tabellenzeile Baudenkmal Bayern“ bzw. „Denkmalliste Bayern Tabellenzeile“
+(Nummer, Bezeichnung, Adresse, NS/EW – „x“ = keine Koordinate –, Bild, Artikel, Wikidata, Commonscat, Ortsteil) und
+die amtliche Denkmalliste des BLfD als PDF je Gemeinde (`geodaten.bayern.de/denkmal_static_data/externe_denkmalliste/
+pdf/denkmalliste_merge_<Gemeindeschlüssel ohne 09>.pdf`, Stand je Gemeinde verschieden). `glamsync/sources/blfd.py` lädt die PDFs
+(Cache `cache/blfd/`, 60 Tage; leere Datei = 404) und zerlegt sie in Einträge (Aktennummer, Adresse nur mit
+Hausnummer, Beschreibung).
+
+`run` = `sachsen.run` mit dem Profil `bayern.BY` (P18, P625, P6375; Gegenprobe Abstand/Wikidata-Feld) und P4244 für
+Items, die das Wikidata-Feld einer Zeile nennt. Ensembles bekommen keine Bilder/Koordinaten aus den Listen (eine Zeile,
+viele Gebäude), deshalb nur D-Nummern. `--amtlich`: Baujahr aus der amtlichen Beschreibung, frei nur, wenn der
+Hauptabschnitt vor dem ersten „;“ mit einem einzelnen Jahr endet und keine Bauphasen nennt („Jh.“, „im Kern“, „Umbau“,
+„erweitert“ …); „wohl“, „um“, „bez.“, Zeiträume → Prüfdatei (`P571_Q980_denkmale_amtlich_*`, Beleg S248 Q812203 +
+S4244). Bericht `denkmale_amtlich_bericht_Q980.csv`: amtliche Nummern ohne Item, Wikidata-Nummern geladener Gemeinden,
+die nicht (mehr) in der amtlichen Liste stehen. Commons-Abfragen in Stücken (HTTP 414 bei langen Titellisten).
+
+Lauf 25.12.2026: 107.499 zugeordnet, 1.464 Nummern ohne Item. `--amtlich`: 2.174 von 2.230 Gemeinde-PDFs geladen
+(Stand je Gemeinde 09.09.–Dezember 2026), 108.287 Baudenkmäler, 50.612 Bodendenkmäler, 877 Ensembles; 1.109 amtliche
+Baudenkmäler ohne Item, 117 mehrdeutig, 6.614 Wikidata-Nummern nicht (mehr) in der amtlichen Liste (nur Bericht).
+P571 frei 8.985 (Stichprobe von 12 gegen den amtlichen Text ohne Fehler), Prüfdatei 25.031. Sammeldatei
+`2026-12-25_statements_bayern_denkmale_frei` (28.150: P18 17.952, P571 8.985, P625 994, P6375 202, P4244 17). Nichts
+eingespielt.
+
+## Kulturdenkmale in Thüringen (`thueringen-denkmale`, seit 25.12.2026)
+
+```bash
+python -m glamsync thueringen-denkmale
+```
+
+Thüringen hat keine Denkmal-ID auf Wikidata (nur P14858 Archivportal), und das TLDA veröffentlicht keine landesweite
+Denkmalliste (nur einzelne Städte, etwa Erfurt als PDF; Kreislisten nur auf Anfrage bei den unteren
+Denkmalschutzbehörden). Quelle sind die 700 Wikipedia-Listen mit „Denkmalliste Thüringen Tabellenzeile“ (31.104
+Zeilen, nur 1.831 mit einer Nummer, 4.371 mit Wikidata-Feld, 25.932 mit Koordinate, 14.064 mit Bild). Auf Wikidata
+tragen rund 2.900 Items P1435 Q85192701 „Kulturdenkmal in Thüringen“.
+
+Zuordnung (`glamsync/thueringen.py`) nur über das Wikidata-Feld der Zeile (frei, wenn die Gegenprobe passt) oder den
+Artikel der Zeile mit Item (immer Prüfdatei). Gegenprobe: Item nur in einer Zeile, Item in Thüringen (P131 bis vier
+Stufen; ohne P131 genügt die Item-Koordinate höchstens 300 m von der Liste), keine Orts-, Personen-, Organisations-
+oder Bahnhofsklasse (P31), Abstand Liste ↔ Item höchstens 300 m, Wikidata-Feld und Artikel nennen nicht verschiedene
+Items. Vorschläge: P1435 Q85192701 (wenn noch nicht vorhanden), P18, P625, P6375 (erste Adresszeile ohne Flurstück +
+Gemeinde), P571 wie Sachsen; „Datierung“ ist in der Vorlage nicht definiert und nennt oft Sanierungen („Ernestiner
+Hof“ Meiningen: 1767 erbaut, Datierung 2011), daher Jahre ab 1990 immer Prüfdatei. Beleg Wikipedia-Liste. Keine
+Neuanlagen: ohne Nummer fehlt der Schlüssel für die Dublettenprüfung.
+
+Lauf 25.12.2026: 3.858 Zeilen frei zugeordnet, 265 Prüffälle (235 nur über den Artikel), 656 verworfen (meist Item in
+mehreren Zeilen), 26.325 Zeilen ohne Item. Frei: P1435 1.410, P6375 1.399, P18 61, P625 48, P571 30; Prüfdateien:
+P6375 208, P1435 176, P571 124, P18 15, P625 4. Sammeldatei `2026-12-25_statements_thueringen_denkmale_frei` (2.948).
+Nichts eingespielt.

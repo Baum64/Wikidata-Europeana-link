@@ -24,6 +24,7 @@ Eine Datei, in der keine Zeile angekommen ist, gilt als „vermutlich nicht eing
 from __future__ import annotations
 
 import csv
+import json
 import logging
 import re
 from collections import Counter
@@ -42,7 +43,10 @@ NAME = re.compile(r"^\d{4}-\d{2}-\d{2}_.+_part\d+\.txt$")
 TERM = re.compile(r"^([LDA])([a-z][a-z-]*)$")
 SITELINK = re.compile(r"^S[a-z_]+wiki\w*$")
 # Kennungen, über die ein CREATE-Block wiedergefunden wird: erste LAST-Zeile mit Zeichenkette, ohne diese
-NOT_KEYS = {"P281", "P856", "P6375", "P1448", "P1705", "P2561", "P1329", "P968", "P973", "P953", "P2699"}
+NOT_KEYS = {"P281", "P856", "P6375", "P1448", "P1705", "P2561", "P1329", "P968", "P973", "P953", "P2699",
+            # Commons-Dateien: in WDQS URLs, keine Zeichenketten; dazu Namen/Titel, die nicht eindeutig sind
+            "P18", "P94", "P154", "P158", "P242", "P3311", "P3451", "P4291", "P5775", "P8592", "P1476", "P1810",
+            "P1813"}
 
 
 @dataclass
@@ -57,6 +61,8 @@ class Command:
     commented: bool = False
     remove: bool = False
     create_key: tuple[str, str] | None = None  # CREATE: (Property, Wert) der ersten Kennung
+    create_label: tuple[str, str] | None = None  # CREATE ohne Kennung: (Sprache, Label) …
+    create_place: str = ""  # … und P131, darüber wird das Item gesucht
     other: str = ""  # MERGE: zweites Item
 
 
@@ -83,6 +89,12 @@ def parse_file(path: Path, with_commented: bool = False) -> list[Command]:
         if len(f) < 2:
             continue
         if f[0] == "LAST":
+            if create and len(f) >= 3:
+                t = TERM.match(f[1])
+                if t and t.group(1) == "L" and create.create_label is None and f[2].startswith('"'):
+                    create.create_label = (t.group(2), f[2].strip('"'))
+                elif f[1] == "P131" and not create.create_place and re.fullmatch(r"Q\d+", f[2]):
+                    create.create_place = f[2]
             if create and create.create_key is None and len(f) >= 3 and f[1].startswith("P") \
                     and f[1] not in NOT_KEYS and f[2].startswith('"'):
                 create.create_key = (f[1], f[2].strip('"'))
@@ -196,8 +208,30 @@ def label(path: Path) -> str:
 
 
 def _create_status(c: Command, found: dict) -> tuple[str, str]:
+    if not c.create_key:
+        if not (c.create_label and c.create_place):
+            return UNGEPRUEFT, "CREATE ohne Kennung"
+        qs = found.get("label", {}).get((*c.create_label, c.create_place), [])
+        return (ANGEKOMMEN, f"Item {', '.join(qs)} (über Label und P131)") if qs else \
+            (FEHLT, f"kein Item „{c.create_label[1]}“ in {c.create_place}")
     qs = found.get(c.create_key[0], {}).get(c.create_key[1], [])
     return (ANGEKOMMEN, f"Item {', '.join(qs)}") if qs else (FEHLT, f"kein Item mit {c.create_key[0]} {c.create_key[1]}")
+
+
+def _label_lookup(wd, keys: set[tuple[str, str, str]], batch: int = 100) -> dict[tuple[str, str, str], list[str]]:
+    """(Sprache, Label, P131) → QIDs; für CREATE-Blöcke ohne Kennung (z. B. Denkmale im Saarland)."""
+    out: dict = {}
+    keys = sorted(keys)
+    for i in range(0, len(keys), batch):
+        vals = " ".join(f'({json.dumps(t)}@{lang} wd:{place})' for lang, t, place in keys[i:i + batch])
+        for r in wd.query(f"""SELECT ?item ?label ?lang ?place WHERE {{
+  VALUES (?label ?place) {{ {vals} }}
+  ?item rdfs:label ?label ; wdt:P131 ?place .
+  BIND(LANG(?label) AS ?lang)
+}}"""):
+            k = (r["lang"], r["label"], r["place"].rsplit("/", 1)[-1])
+            out.setdefault(k, []).append(r["item"].rsplit("/", 1)[-1])
+    return out
 
 
 def _status(c: Command, ents: dict, targets: dict, tents: dict) -> tuple[str, str]:
@@ -237,14 +271,16 @@ def run(client, days: list[str], patterns: list[str], with_review: bool = False,
     for c in cmds:
         if c.create_key:
             keys.setdefault(c.create_key[0], set()).add(c.create_key[1])
-    found = {p: wd.lookup(p, vs) for p, vs in keys.items()}
+    found: dict = {p: wd.lookup(p, vs) for p, vs in keys.items()}
+    found["label"] = _label_lookup(wd, {(*c.create_label, c.create_place) for c in cmds
+                                        if c.prop == "CREATE" and not c.create_key and c.create_label and c.create_place})
 
     # Items blockweise holen und gleich prüfen: bei 100 000+ Items passt nicht alles auf einmal in den Speicher
     results: dict[int, tuple[str, str]] = {}
     by_qid: dict[str, list[int]] = {}
     for i, c in enumerate(cmds):
         if c.prop == "CREATE":
-            results[i] = (UNGEPRUEFT, "CREATE ohne Kennung") if not c.create_key else _create_status(c, found)
+            results[i] = _create_status(c, found)
         elif c.qid:
             by_qid.setdefault(c.qid, []).append(i)
     order = sorted(by_qid, key=lambda q: int(q[1:]))

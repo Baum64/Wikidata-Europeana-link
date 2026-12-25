@@ -60,6 +60,11 @@ class Monument:
         return self.legal_state.startswith("Gruppe") or self.category == "Gruppe baulicher Anlagen"
 
     @property
+    def is_former(self) -> bool:
+        """„Ehemaliges Denkmal“: kein P1435, keine Neuanlage, keine ID-Zuordnung (Stade 23.12.)."""
+        return self.legal_state.lower().startswith("ehemalig")
+
+    @property
     def url(self) -> str:
         return self.link or f"{BASE}/metadata/{self.adabweb_id}/"
 
@@ -230,8 +235,20 @@ def _place(v: str) -> str:
     """„Wolfenbüttel, Stadt“, „Stadt Braunschweig (kreisfrei)“, „Oldenburg (Oldb), Stadt“ → Ortsname."""
     v = re.sub(r"\s*\(kreisfrei\)$", "", (v or "").strip())
     v = re.sub(r"^(Stadt|Gemeinde|Hansestadt|Landeshauptstadt)\s+", "", v)
-    v = re.sub(r",\s*(Landeshauptstadt|Hansestadt|Stadt|Gemeinde|Flecken|Samtgemeinde)$", "", v)
+    v = re.sub(r",\s*(Landeshauptstadt|Hansestadt|Stadt|St\.?|Gemeinde|Gem\.?|Flecken|Samtgemeinde)$", "", v)
     return re.sub(r"\s*\([^()]*\)$", "", v)  # „Oldenburg (Oldb)“ → „Oldenburg“
+
+
+_ALIAS = {"buchholz i.d.n.": "buchholz in der nordheide"}
+
+
+def place_key(v: str) -> str:
+    """Vergleichsschlüssel für Ortsnamen: „Nienburg (Weser)“ = „Nienburg/Weser“, „Neustadt a. Rbge.,St.“-Schreibweisen,
+    „Buchholz i.d.N.“ (Atlas) = „Buchholz in der Nordheide“ (Wikidata)."""
+    k = _place(v).lower().strip()
+    k = _ALIAS.get(k, k)
+    k = re.sub(r"\s*[/(].*$", "", k)
+    return re.sub(r"\s+", " ", k)
 
 
 def oai_uuids(records: list[dict], gemeinde: str, ortsteile: set[str] = frozenset(), district: str = "") -> list[str]:
@@ -239,16 +256,16 @@ def oai_uuids(records: list[dict], gemeinde: str, ortsteile: set[str] = frozense
     (Altgemeinden, nur im Kreis `district`); bei kreisfreien Städten steht die Stadt im Kreis („Stadt
     Braunschweig (kreisfrei)“) und municipality ist der Stadtteil. Ein Landkreis zählt nicht. Endgültig
     gefiltert wird nach dem Laden über jointCommunity."""
-    return [r["uuid"] for r in records if _place(r.get("municipality", "")) == gemeinde
+    return [r["uuid"] for r in records if place_key(r.get("municipality", "")) == place_key(gemeinde)
             or (r.get("municipality") in ortsteile and (not district or r.get("district") == district))
-            or ("(kreisfrei)" in r.get("district", "") and _place(r["district"]) == gemeinde)]
+            or ("(kreisfrei)" in r.get("district", "") and place_key(r["district"]) == place_key(gemeinde))]
 
 
 def altgemeinden(client: CachedClient, records: list[dict], gemeinde: str) -> tuple[set[str], str]:
     """Altgemeinden der Gemeinde (Hannover: Linden, Döhren, List …), die der Atlas als eigene municipality führt:
     je municipality desselben Kreises einen Datensatz laden und dessen jointCommunity vergleichen.
     → (Namen, Kreis); leer bei kreisfreien Städten."""
-    kreise = [r.get("district", "") for r in records if _place(r.get("municipality", "")) == gemeinde]
+    kreise = [r.get("district", "") for r in records if place_key(r.get("municipality", "")) == place_key(gemeinde)]
     if not kreise:
         return set(), ""
     district = max(set(kreise), key=kreise.count)
@@ -259,7 +276,7 @@ def altgemeinden(client: CachedClient, records: list[dict], gemeinde: str) -> tu
     out = set()
     for name, uuid in sorted(probe.items()):
         m = fetch(client, uuid)
-        if m and _place(m.joint_community) == gemeinde and _place(name) != gemeinde:
+        if m and place_key(m.joint_community) == place_key(gemeinde) and place_key(name) != place_key(gemeinde):
             out.add(name)
     log.info("Denkmalatlas: %d Altgemeinden von %s: %s", len(out), gemeinde, ", ".join(sorted(out)))
     return out, district

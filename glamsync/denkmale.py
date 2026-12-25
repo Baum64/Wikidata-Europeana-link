@@ -80,6 +80,18 @@ LAENDER = {
     "Q1194": Land("sh", "Q1194", "P6102", "Q85192696", "Q58361547"),
     # Kulturdenkmal des Saarlandes (rund 260 Items; „Baudenkmal im Saarland“ Q136439310 erst 13)
     "Q1201": Land("sl", "Q1201", "", "Q85192690", ""),
+    # Kulturdenkmal in Hamburg; Quelle nur die Wikipedia-Listen (Stadtteillisten mit Nummer P1822)
+    "Q1055": Land("hh", "Q1055", "P1822", "Q28661501", ""),
+    # Kulturdenkmal in Sachsen; Objekt-ID des LfD (P1708), Quelle nur die Wikipedia-Listen (glamsync/sachsen.py)
+    "Q1202": Land("sn", "Q1202", "P1708", "Q19413851", ""),
+    # Baudenkmal in Brandenburg; BLDAM-Objekt-ID (P2081), amtliche Denkmalliste (Q1188463, PDF je Kreis),
+    # Koordinaten und Bilder aus den Wikipedia-Listen (glamsync/brandenburg.py)
+    "Q1208": Land("bb", "Q1208", "P2081", "Q85101354", "Q1188463"),
+    # Kulturdenkmal in Sachsen-Anhalt; Kulturdenkmal-ID (P9148), Quelle nur die Wikipedia-Listen
+    # (glamsync/sachsenanhalt.py)
+    "Q1206": Land("st", "Q1206", "P9148", "Q85102127", ""),
+    # Baudenkmal in Bayern (Q17297633); BLfD-Aktennummer P4244, Bayerische Denkmalliste Q812203 (PDF je Gemeinde)
+    "Q980": Land("by", "Q980", "P4244", "Q17297633", "Q812203"),
 }
 LAND = LAENDER["Q1197"]  # gesetzt von run()
 WIKI_URL: dict[str, str] = {}  # Denkmal-ID → Wikipedia-Liste (Referenz außerhalb Niedersachsens)
@@ -109,6 +121,12 @@ def gemeinde_name(joint_community: str) -> str:
     from .sources.denkmalatlas import _place
 
     return _place(joint_community)
+
+
+def place_key(name: str) -> str:
+    from .sources.denkmalatlas import place_key as key
+
+    return key(name)
 
 
 def single_year(dating: str) -> str:
@@ -277,7 +295,7 @@ def match(monuments: dict[str, Monument], rows: dict[str, list], items: dict[str
     places = {w for mon in monuments.values() for x in (mon.area, mon.municipality, gemeinde_name(mon.joint_community))
               for w in norm(x).split()} | set(norm(gemeinde).split())
     for mid, mon in monuments.items():
-        if gemeinde and gemeinde_name(mon.joint_community) != gemeinde:
+        if gemeinde and place_key(mon.joint_community) != place_key(gemeinde):
             out[mid] = Match(mid, "andere_gemeinde", reasons=[mon.joint_community])
         elif mid in p7900_of:
             q = p7900_of[mid]
@@ -411,13 +429,15 @@ def _s(v: str) -> str:
 
 
 def reference(mid: str, date: str, prop: str = "") -> str:
-    """Niedersachsen: Denkmalatlas mit ID. Schleswig-Holstein: Denkmalliste mit Objektnummer, Koordinaten aber
-    aus der Wikipedia-Liste (die amtliche Liste hat keine). Saarland: Wikipedia-Liste."""
+    """Niedersachsen: Denkmalatlas mit ID. Schleswig-Holstein, Brandenburg: Denkmalliste mit Objektnummer,
+    Koordinaten aber aus der Wikipedia-Liste (die amtliche Liste hat keine). Saarland, Hamburg: Wikipedia-Liste."""
     when = f"|S813|+{date}T00:00:00Z/11"
     if LAND.key == "ni":
         return f"|S248|{ATLAS_ITEM}|S7900|{_s(mid)}{when}"
-    if LAND.key == "sh" and prop != "P625":
+    if LAND.key == "sh" and prop != "P625" and not mid.startswith("wp-"):  # Lübeck: eigene Nummern, kein P6102
         return f"|S248|{LAND.source}|S6102|{_s(mid)}{when}"
+    if LAND.key == "bb" and prop not in ("P625", "P18", "P373"):  # amtliche Liste hat keine Koordinaten
+        return f"|S248|{LAND.source}|S2081|{_s(mid)}{when}"
     url = WIKI_URL.get(mid, "")
     return f"|S143|Q48183" + (f"|S4656|{_s(url)}" if url else "") + when
 
@@ -539,7 +559,7 @@ def proposals(matches: list[Match], monuments: dict[str, Monument], items: dict[
             continue
         mon, it, q = monuments[m.id], items[m.qid], m.qid
         p = Proposal(m.id, q, m.status)
-        if m.status != "vorhanden" and LAND.id_prop:
+        if m.status != "vorhanden" and LAND.id_prop and not m.id.startswith("wp-"):  # „wp-…“ nur intern
             p.lines[LAND.id_prop] = [f"{q}|{LAND.id_prop}|{_s(m.id)}"]
         if not it.has("P1435"):
             p.lines["P1435"] = [heritage_line(q, mon, types, date)]
@@ -805,7 +825,7 @@ def create_block(mon: Monument, row, types: dict, place_qid: str, place: str, ge
         lines.append(f"LAST|P625|{coord(mon.point)}{reference(mon.adabweb_id, date, 'P625')}")
     if a := address_value(mon, gemeinde):
         lines.append(f"LAST|P6375|de:{_s(a)}{reference(mon.adabweb_id, date)}")
-    if LAND.id_prop:
+    if LAND.id_prop and not mon.adabweb_id.startswith("wp-"):
         lines.append(f"LAST|{LAND.id_prop}|{_s(mon.adabweb_id)}")
     lines.append(heritage_line("LAST", mon, types, date))
     if group_q:
@@ -977,7 +997,7 @@ def load_items(wd, gemeinde_qid: str, center: tuple[float, float], radius_km: fl
     return items
 
 
-def load_ortsteile(wd, gemeinde_qid: str, names: set[str] | None = None) -> dict[str, str]:
+def load_ortsteile(wd, gemeinde_qid: str, names: set[str] | None = None, gemeinde_label: str = "") -> dict[str, str]:
     """Normalisierter Ortsteilname → QID (Items mit P131 = Gemeinde und Siedlungs-/Ortsteilklasse); names:
     nur diese Namen (z. B. die Ortsteile der Denkmaldatensätze), None = alle."""
     from .sources.wikidata import _strip
@@ -996,8 +1016,9 @@ def load_ortsteile(wd, gemeinde_qid: str, names: set[str] | None = None) -> dict
         for r in rows:
             if _strip(r["c"]) in ok:
                 key = norm(re.sub(r"\s*\(.*\)$", "", r["l"]))
-                if wanted is None or key in wanted:
-                    found[key].add(_strip(r["item"]))
+                for k in {key, key.removeprefix(norm(gemeinde_label) + " ")} if gemeinde_label else {key}:
+                    if wanted is None or k in wanted:  # Hamburg: „Hamburg-Altstadt“ ↔ Liste „Altstadt“
+                        found[k].add(_strip(r["item"]))
         for k, v in found.items():
             if len(v) == 1:
                 out.setdefault(k, next(iter(v)))
@@ -1013,11 +1034,13 @@ def land_of(wd, gemeinde_qid: str) -> Land:
     """Bundesland der Gemeinde (P131-Kette); unterstützt: Niedersachsen, Schleswig-Holstein, Saarland."""
     from .sources.wikidata import _strip
 
+    if gemeinde_qid in LAENDER:  # Stadtstaat (Hamburg)
+        return LAENDER[gemeinde_qid]
     vals = " ".join("wd:" + q for q in LAENDER)
     rows = wd.query(f"SELECT ?l WHERE {{ wd:{gemeinde_qid} wdt:P131+ ?l . VALUES ?l {{ {vals} }} }}")
     found = {_strip(r["l"]) for r in rows}
     if len(found) != 1:
-        raise SystemExit(f"{gemeinde_qid}: Bundesland nicht unterstützt (nur Niedersachsen, Schleswig-Holstein, Saarland)")
+        raise SystemExit(f"{gemeinde_qid}: Bundesland nicht unterstützt (nur Niedersachsen, Schleswig-Holstein, Saarland, Hamburg)")
     return LAENDER[found.pop()]
 
 
@@ -1046,7 +1069,7 @@ def run(client, gemeinde_qid: str = "Q4122", teile: tuple[str, ...] = ("denkmale
         from . import glam_gemeinde
 
         if ortsteile is None:
-            ortsteile = without_core(load_ortsteile(wd, gemeinde_qid), gemeinde)
+            ortsteile = without_core(load_ortsteile(wd, gemeinde_qid, gemeinde_label=gemeinde), gemeinde)
         try:
             files, gs = glam_gemeinde.run(client, wd, gemeinde_qid, gemeinde, ortsteile, buildings, date)
         except requests.RequestException as exc:  # ISIL-Server ausgelastet: Denkmal-Teil nicht verwerfen
@@ -1066,7 +1089,7 @@ SH_CRITERIA = {"geschichtlich": "Geschichtliche Bedeutung", "künstlerisch": "K�
 # Typen, die als Wortende den Bautyp tragen („Lutherkirche“, „Wasserturm“); nicht „Garten“ (Kindergarten) oder
 # „Torhaus“ (Kontorhaus)
 SUFFIX_TYPES = {"kirche", "kapelle", "denkmal", "brücke", "turm", "mühle", "bahnhof", "friedhof", "schule", "brunnen",
-                "wasserturm", "kriegerdenkmal", "ehrenmal", "villa", "speicher", "halle", "hof"} - {"hof", "halle"}
+                "wasserturm", "kriegerdenkmal", "ehrenmal", "villa", "speicher", "gehöft", "halle", "hof"} - {"hof", "halle"}
 
 
 def head_phrase(name: str) -> str:
@@ -1096,12 +1119,22 @@ def type_from_name(name: str, types: dict) -> str:
     return out
 
 
+def hh_type(typ: str, types: dict) -> str:
+    """Hamburg: Spalte „Typ“ ohne Zusätze („Etagenhaus (mit Laden)“, „Siedlungsbau, Reihenhaus“ → erster Teil);
+    bekannter Typ oder Typ aus dem Wortende („Lutherkirche“), sonst der Typ selbst (erscheint dann in der
+    Zusammenfassung unter „Bautypen ohne QID“)."""
+    t = re.sub(r"\s*\(.*?\)", "", typ.replace("&nbsp;", " ")).split(",")[0].split(";")[0].strip()
+    if not t:
+        return ""
+    return (types[norm(t)].get("name") or t) if norm(t) in types else (type_from_name(t, types) or t)
+
+
 def _area(row, gemeinde: str) -> str:
     if row.ortsteil:
         return row.ortsteil
     rest = row.page.split(" in ", 1)[1] if " in " in row.page else ""
-    if rest.startswith(gemeinde + "-"):  # „Liste der Kulturdenkmale in Kiel-Altstadt“
-        return rest[len(gemeinde) + 1:]
+    if rest.startswith(gemeinde + "-"):  # „Liste der Kulturdenkmale in Kiel-Altstadt“, „… Hamburg-Eimsbüttel (Ost)“
+        return re.sub(r"\s*\(.*\)$", "", rest[len(gemeinde) + 1:])
     if rest and rest != gemeinde:  # „Liste der Baudenkmäler in Burbach (Saarbrücken)“
         return re.sub(r"\s*\(.*\)$", "", rest)
     # Übersichtsseite: Abschnitte sind Ortsteile (Saarland); in Schleswig-Holstein Denkmalarten
@@ -1109,7 +1142,7 @@ def _area(row, gemeinde: str) -> str:
 
 
 def _sh_info(text: str, key: str) -> str:
-    m = re.search(rf"\*\s*{key}:\s*([^\n]*)", text)
+    m = re.search(rf"\*[ \t]*{key}:[ \t]*([^\n]*)", text)  # leerer Wert: nicht in die nächste Zeile lesen
     return m.group(1).strip() if m else ""
 
 
@@ -1139,14 +1172,21 @@ def monuments_from_rows(rows, land: str, gemeinde: str, types: dict) -> tuple[di
         rel = [SH_CRITERIA[x.strip().lower()] for x in _sh_info(r.beschreibung, "Begründung").split(",")
                if x.strip().lower() in SH_CRITERIA] if land == "sh" else []
         mons[mid] = Monument(mid, mid, name=name, addresses=[r.adresse] if r.adresse else [], joint_community=gemeinde,
-                             area=_area(r, gemeinde), building_type=type_from_name(name, types),
+                             area=_area(r, gemeinde),
+                             building_type=hh_type(_sh_info(r.beschreibung, "Typ"), types) if land == "hh"
+                             else type_from_name(name, types),
                              legal_state="Gruppe baulicher Anlagen" if group else "Einzeldenkmal", relevance=rel,
                              dating=dating, point=(r.lat, r.lon) if r.lat and r.lon else None,
                              link="https://de.wikipedia.org/wiki/" + r.page.replace(" ", "_"))
         WIKI_URL[mid] = mons[mid].link
-    # Teile → Gruppen (Schleswig-Holstein)
+    # Teile → Gruppen (Schleswig-Holstein; Hamburg über die Ensemble-Nummer)
     groups = {norm(m.name): mid for mid, m in mons.items() if m.is_group}
     for r in kept:
+        if land == "hh":
+            gid = _sh_info(r.beschreibung, "Ensemble")
+            if gid in mons and gid != r.id and mons[gid].is_group and gid not in mons[r.id].group_uuids:
+                mons[r.id].group_uuids.append(gid)
+            continue
         info = _plain(_sh_info(r.beschreibung, "Denkmaltyp"))
         g = re.search(r"Teil der (?:Sachgesamtheit|Mehrheit von baulichen Anlagen)\s+(\d+)", info)
         gid = g.group(1) if g else groups.get(norm(re.sub(r"^.*?(?:Sachgesamtheit|Mehrheit von baulichen Anlagen):\s*",
@@ -1251,7 +1291,9 @@ def run_denkmale(client, wd, gemeinde_qid: str, gemeinde: str, date: str, osm: b
 def _load_ni(client, gemeinde_qid, gemeinde, types, osm, ids_from):
     from .sources import denkmalatlas, wplisten
 
-    rows, group_ids, pages = wplisten.fetch(client, gemeinde)
+    rows, group_ids, pages = wplisten.fetch(client, gemeinde, wplisten.article_title(client, gemeinde_qid))
+    if not rows and not group_ids:
+        log.warning("Keine Wikipedia-Liste für %s gefunden", gemeinde)
     # Startliste: Wikipedia-Listen; fehlt mehr als 10 % der Zeilen die ID (Braunschweig 95 %, Hannover 25 %),
     # zusätzlich der OAI-Vollabzug des Denkmalatlas, gefiltert auf die Gemeinde
     use_oai = ids_from == "oai" or (ids_from == "auto" and sum(not r.id for r in rows) > len(rows) / 10)
@@ -1267,12 +1309,16 @@ def _load_ni(client, gemeinde_qid, gemeinde, types, osm, ids_from):
         alt, kreis = denkmalatlas.altgemeinden(client, records, gemeinde)
         more = denkmalatlas.load_uuids(client, [u for u in denkmalatlas.oai_uuids(records, gemeinde, alt, kreis)
                                                 if u not in known])
-        more = {k: m for k, m in more.items() if gemeinde_name(m.joint_community) == gemeinde}
+        more = {k: m for k, m in more.items() if place_key(m.joint_community) == place_key(gemeinde)}
         mons.update(more)
         log.info("Denkmalatlas OAI: %d Datensätze der Gemeinde dazu", len(more))
         open_rows = sum(not r.id for r in rows)
         n = assign_rows(rows, mons, types)
         log.info("Listenzeilen ohne ID über die Anschrift zugeordnet: %d von %d", n, open_rows)
+    former = {k for k, m in mons.items() if m.is_former}
+    if former:
+        log.info("Ehemalige Denkmale ausgelassen: %d", len(former))
+        mons = {k: m for k, m in mons.items() if k not in former}
     rows = [r for r in rows if r.id]
     rows_by_id: dict[str, list] = defaultdict(list)
     for r in rows:
@@ -1308,7 +1354,7 @@ def _run_rest(client, wd, gemeinde_qid, gemeinde, date, osm, neuanlage, center, 
     extra = {q for qs in p7900_of.values() for q in qs} | {q for d in direct.values() for q in d}
     items = load_items(wd, gemeinde_qid, center, radius, extra)
     ortsteile = without_core(load_ortsteile(wd, gemeinde_qid, {m.area for m in mons.values()}
-                                            | {m.municipality for m in mons.values()}), gemeinde)
+                                            | {m.municipality for m in mons.values()}, gemeinde), gemeinde)
     log.info("Ortsteile erkannt: %s", ", ".join(sorted(ortsteile)))
 
     item_osm, mon_osm = osm_matches(osm_objs, mons, set(items))

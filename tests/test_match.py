@@ -186,8 +186,8 @@ def test_split_parts_keeps_pairs_together():
     assert [len(p) for p in parts] == [50, 10]
 
 
-def test_split_parts_default_500():
-    assert [len(p) for p in split_parts([["a"]] * 1203)] == [500, 500, 203]
+def test_split_parts_default_1000():
+    assert [len(p) for p in split_parts([["a"]] * 2203)] == [1000, 1000, 203]
 
 
 def test_duplicate_values_are_not_fixed():

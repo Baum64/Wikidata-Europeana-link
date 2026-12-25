@@ -1,4 +1,4 @@
-"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry (isil, mure, gnd, iccu, ape),export-mnm,labels,descriptions,enrich,gnd-daten,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations,tuerkei,tuerkei-einwohner,forschung,register-ergaenzen,eingespielt,ror,unternehmen,kennzahlen,denkmale,scientists} …"""
+"""Kommandozeile: python -m glamsync {fetch,compare,export-qs,registry (isil, mure, gnd, iccu, ape),export-mnm,labels,descriptions,enrich,gnd-daten,locations,kontakte,dubletten,websites,einwohner,cities,persons,organisations,tuerkei,tuerkei-einwohner,forschung,register-ergaenzen,eingespielt,ror,unternehmen,kennzahlen,denkmale,berlin-denkmale,sachsen-denkmale,brandenburg-denkmale,sachsen-anhalt-denkmale,bayern-denkmale,thueringen-denkmale,scientists} …"""
 
 from __future__ import annotations
 
@@ -76,7 +76,8 @@ def main(argv: list[str] | None = None) -> None:
     lb.add_argument("--country", help="gnd: Q183 (DE inkl. DDR, Standard), Q40 (AT), Q39 (CH); "
                                       "wikidata: europa (Standard), ein Land (Q183) oder Liste (Q183,Q40); "
                                       "firmen: ein Land oder Liste (Standard Q35)")
-    lb.add_argument("--types", default="museum,library,archive", help="nur wikidata")
+    lb.add_argument("--types", default="museum,library,archive",
+                    help="nur wikidata; denkmal = Kulturdenkmale (P1435) eines Staats, z. B. --country Q40")
     lb.add_argument("--rebuild", action="store_true", help="gnd: GND-Tabelle aus dem Dump neu erzeugen")
 
     de = sub.add_parser("descriptions", help="Deutsche Beschreibungen „<Art> in <Ort>, <Land>“ für Museen, "
@@ -84,7 +85,8 @@ def main(argv: list[str] | None = None) -> None:
     de.add_argument("--country", default="Q183", choices=list(descriptions.COUNTRIES),
                     help="Q183 (DE), Q40 (AT), Q39 (CH), Q142 (FR), Q38 (IT), Q31 (BE), Q55 (NL), Q29 (ES), "
                          "Q36 (PL), Q35 (DK)")
-    de.add_argument("--types", default="museum,library,archive")
+    de.add_argument("--types", default="museum,library,archive",
+                    help="denkmal = Kulturdenkmale (P1435) statt Einrichtungen (glamsync/denkmal_texte.py)")
 
     en = sub.add_parser("enrich", help="Ergänzungen aus der GND für Items mit P227: P214, P213, P131, P31")
     en.add_argument("--source", required=True, choices=["gnd"])
@@ -203,6 +205,33 @@ def main(argv: list[str] | None = None) -> None:
                     help="auch Prüfdateien: auskommentierte Befehle (von Hand freigegeben?) getrennt zählen")
     eg.add_argument("--cache-minuten", type=int, default=0,
                     help="Wikidata-Antworten jünger als N Minuten aus dem Cache nehmen (Fortsetzen nach Abbruch)")
+    sx = sub.add_parser("sachsen-denkmale", help="Sächsische Kulturdenkmale (P1708): Bild, Koordinate, Anschrift, Baujahr aus "
+                                                 "den Wikipedia-Listen für vorhandene Items (glamsync/sachsen.py)")
+    sx.add_argument("--neuanlagen", type=int, default=0,
+                    help="stattdessen bis zu N Neuanlage-Vorschläge (CREATE) für LfD-Nummern ohne Item")
+    sx.add_argument("--alle", action="store_true",
+                    help="mit --neuanlagen: ohne Begrenzung je Gemeinde (sonst höchstens 3, Pilot), Dateien …_denkmale_neu_*")
+    by = sub.add_parser("bayern-denkmale", help="Baudenkmäler in Bayern (P4244): Bild, Koordinate, Anschrift, P4244 aus den "
+                                                "Wikipedia-Listen für vorhandene Items (glamsync/bayern.py)")
+    by.add_argument("--amtlich", action="store_true",
+                    help="stattdessen Baujahr (P571) aus der amtlichen Denkmalliste (BLfD-PDF je Gemeinde) und Abgleich")
+    sa = sub.add_parser("sachsen-anhalt-denkmale", help="Kulturdenkmale in Sachsen-Anhalt (P9148): Bild, Koordinate, Anschrift, "
+                                                        "Baujahr, P9148 aus den Wikipedia-Listen (glamsync/sachsenanhalt.py)")
+    sa.add_argument("--neuanlagen", type=int, default=0,
+                    help="stattdessen bis zu N Neuanlage-Vorschläge (CREATE) für Listennummern ohne Item")
+    sa.add_argument("--alle", action="store_true",
+                    help="mit --neuanlagen: ohne Begrenzung je Gemeinde (sonst höchstens 3, Pilot), Dateien …_denkmale_neu_*")
+    bb = sub.add_parser("brandenburg-denkmale", help="Brandenburgische Baudenkmale (P2081): Abgleich amtliche Denkmalliste "
+                                                     "(BLDAM-PDFs) ↔ Wikipedia-Listen ↔ Wikidata; Bild, Koordinate, Anschrift, "
+                                                     "P2081 für vorhandene Items (glamsync/brandenburg.py)")
+    bb.add_argument("--neuanlagen", type=int, default=0,
+                    help="stattdessen bis zu N Neuanlage-Vorschläge (CREATE) für amtliche Nummern ohne Item")
+    bb.add_argument("--alle", action="store_true",
+                    help="mit --neuanlagen: ohne Begrenzung je Gemeinde (sonst höchstens 3, Pilot), Dateien …_denkmale_neu_*")
+    sub.add_parser("thueringen-denkmale", help="Thüringer Kulturdenkmale (ohne ID): P1435, Bild, Koordinate, Anschrift, Baujahr "
+                                               "aus den Wikipedia-Listen für Items im Wikidata-Feld/Artikel (glamsync/thueringen.py)")
+    sub.add_parser("berlin-denkmale", help="Berliner Kulturdenkmale (P2424): Anschrift, Baujahr, Bild, Koordinate aus den "
+                                           "Wikipedia-Listen für vorhandene Items (glamsync/berlin.py)")
     dm = sub.add_parser("denkmale", help="Baudenkmale einer Gemeinde in Niedersachsen (Denkmalatlas, P7900), Schleswig-Holstein "
                                          "(Wikipedia-Listen, P6102) oder dem Saarland (Wikipedia-Listen, ohne ID) "
                                          "und ihre GLAM-Einrichtungen (ISIL) ↔ Wikidata")
@@ -280,6 +309,15 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"  {k if k.startswith('Lde') else 'prüfen: ' + k} {v}")
             for name in s["files"]:
                 print(export.shown(name))
+    elif args.cmd in ("labels", "descriptions") and "denkmal" in (args.types or ""):
+        if args.cmd == "labels" and args.source != "wikidata":
+            raise SystemExit("--types denkmal nur mit --source wikidata")
+        part = "Lmul" if args.cmd == "labels" else "Dde"
+        s = pipeline.monument_texts(client, args.country or "Q40", part)
+        print(f"Denkmale {part}: {s['items']} Items; " + ", ".join(f"{k} {v}" for k, v in s["status"].most_common()))
+        print(f"Siehe {export.shown(s['summary'])} und {export.shown(s['report'])}")
+        for name in s["files"]:
+            print(export.shown(name))
     elif args.cmd == "labels":
         if args.source == "wikidata":
             s = pipeline.wikidata_labels(client, args.country or "europa", pipeline.parse_types(args.types))
@@ -460,6 +498,63 @@ def main(argv: list[str] | None = None) -> None:
             if key not in ("date", "files"):
                 print(f"{key}: {dict(value) if isinstance(value, dict) else value}")
         for name in s["files"]:
+            print(export.shown(name))
+    elif args.cmd == "sachsen-denkmale":
+        from . import sachsen
+
+        if args.neuanlagen and args.alle:
+            s = sachsen.create(client, args.neuanlagen, per_place=args.neuanlagen, tag="denkmale_neu")
+        elif args.neuanlagen:
+            s = sachsen.create(client, args.neuanlagen)
+        else:
+            s = sachsen.run(client)
+        print(s["stats"])
+        for name in s["files"] + [s["bericht"]]:
+            print(export.shown(name))
+    elif args.cmd == "bayern-denkmale":
+        from . import bayern
+
+        s = bayern.amtlich(client) if args.amtlich else bayern.run(client)
+        print(s["stats"])
+        for name in s["files"] + [s["bericht"]]:
+            print(export.shown(name))
+    elif args.cmd == "sachsen-anhalt-denkmale":
+        from . import sachsenanhalt
+
+        if args.neuanlagen and args.alle:
+            s = sachsenanhalt.create(client, args.neuanlagen, per_place=args.neuanlagen, tag="denkmale_neu")
+        elif args.neuanlagen:
+            s = sachsenanhalt.create(client, args.neuanlagen)
+        else:
+            s = sachsenanhalt.run(client)
+        print(s["stats"])
+        for name in s["files"] + [s["bericht"]]:
+            print(export.shown(name))
+    elif args.cmd == "brandenburg-denkmale":
+        from . import brandenburg
+
+        if args.neuanlagen and args.alle:
+            s = brandenburg.create(client, args.neuanlagen, per_place=args.neuanlagen, tag="denkmale_neu")
+        elif args.neuanlagen:
+            s = brandenburg.create(client, args.neuanlagen)
+        else:
+            s = brandenburg.run(client)
+        print(s["stats"])
+        for name in s["files"] + [s["bericht"]]:
+            print(export.shown(name))
+    elif args.cmd == "thueringen-denkmale":
+        from . import thueringen
+
+        s = thueringen.run(client)
+        print(s["stats"])
+        for name in s["files"] + [s["bericht"]]:
+            print(export.shown(name))
+    elif args.cmd == "berlin-denkmale":
+        from . import berlin
+
+        s = berlin.run(client)
+        print(s["stats"])
+        for name in s["files"] + [s["bericht"]]:
             print(export.shown(name))
     elif args.cmd == "denkmale":
         from . import denkmale

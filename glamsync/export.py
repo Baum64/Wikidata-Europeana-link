@@ -17,7 +17,7 @@ from .sources.wikidata import SOURCE_ITEMS
 
 log = logging.getLogger(__name__)
 
-BLOCK_SIZE = 500  # Zeilen je QS-Datei
+BLOCK_SIZE = 1000  # Zeilen je QS-Datei (Nutzerwunsch 23.12.2026; vorher 500)
 QS_EXT = ".txt"
 ACTION_LABELS = {"new": "neu", "fix": "korrektur", "delete": "loeschen"}
 PROP_NAMES = {"P7704": "Europeana entity", "P791": "ISIL", "P227": "GND", "P214": "VIAF", "P213": "ISNI",

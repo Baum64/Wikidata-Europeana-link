@@ -588,7 +588,8 @@ COUNTRIES = {
     "Q142": Land("Frankreich", r"in Frankreich", r"[Ff]ranzösische[sr]?", "P374", place_langs="de|mul|fr",
                  register="Muséofile"),
     "Q38": Land("Italien", r"in Italien", r"[Ii]talienische[sr]?", "P635", place_langs="de|mul|it", register=""),
-    "Q31": Land("Belgien", r"in Belgien", r"[Bb]elgische[sr]?", "P1567", place_langs="de|mul|fr|nl", register=""),
+    "Q31": Land("Belgien", r"in Belgien", r"[Bb]elgische[sr]?", "P1567", place_langs="de|mul|fr|nl", register="",
+                suffix=r"/[^/]+$"),  # Brüsseler Gemeinden zweisprachig („Uccle/Ukkel“): französischer Name wie in de.wikipedia
     "Q55": Land("Niederlande", r"in den Niederlanden", r"[Nn]iederländische[sr]?|[Hh]olländische[sr]?", "P382",
                 place_langs="de|mul|nl", register=""),
     "Q29": Land("Spanien", r"in Spanien", r"[Ss]panische[sr]?", "P772", place_langs="de|mul|es|ca|eu|gl",

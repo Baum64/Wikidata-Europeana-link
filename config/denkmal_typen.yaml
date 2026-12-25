@@ -167,3 +167,170 @@ typen:
   Skulptur: {qid: Q860861}
   Relief (Kunst): {qid: Q245117, de: Relief}
   Bürogebäude: {qid: Q1021645}
+  # Hamburg (Spalte „Typ“ der Wikipedia-Stadtteillisten; Zusätze in Klammern und nach Komma entfallen), 22.12.2026
+  Siedlungsbau: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Etagenhaus: {qid: Q13402009, de: Etagenhaus, zurueckstellen: true}
+  Etagengeschäftshaus: {qid: Q18760306, de: Wohn- und Geschäftshaus, zurueckstellen: true}
+  Geschosswohnungsbau: {qid: Q13402009, zurueckstellen: true}
+  Einfamilienhaus: {qid: Q1307276, zurueckstellen: true}
+  Einfamilienreihenhaus: {qid: Q875016, de: Reihenhaus, zurueckstellen: true}
+  Einfamilienwohnhaus: {qid: Q1307276, de: Einfamilienhaus, zurueckstellen: true}
+  Zweifamilienhaus: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Wohngebäude: {qid: Q11755880, zurueckstellen: true}
+  Wohngeschäftshaus: {qid: Q18760306, de: Wohn- und Geschäftshaus, zurueckstellen: true}
+  Wohnwirtschaftsgebäude: {qid: Q126193534, de: Wohn- und Wirtschaftsgebäude, zurueckstellen: true}
+  Arbeiterwohnhaus: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Werkswohnhaus: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Sahlhaus: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Fischerhaus: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Landhaus: {qid: Q16884952, zurueckstellen: true}
+  Kate: {qid: Q5783996, zurueckstellen: true}
+  Kontorhaus: {qid: Q1783234}
+  Bürohaus: {qid: Q1021645, de: Bürogebäude}
+  Kirchengebäude: {qid: Q16970, de: Kirche}
+  Pastorat: {qid: Q607241, de: Pfarrhaus}
+  Straßenbrücke: {qid: Q537127}
+  Bahnbrücke: {qid: Q1210334, de: Eisenbahnbrücke}
+  Fabrikanlage: {qid: Q83405, de: Fabrik}
+  Plastik: {qid: Q860861, de: Skulptur}
+  Luftschutzbau: {qid: Q389959, de: Luftschutzbunker}
+  Kanal: {qid: Q12284}
+  # Sachsen (Köpfe der Bezeichnungen in den Wikipedia-Listen, 25.12.2026; QIDs per Suche geprüft)
+  Mietshaus: {qid: Q1577547, zurueckstellen: true}
+  Doppelmietshaus: {qid: Q105959504, zurueckstellen: true}
+  Mietshauszeile: {qid: Q1577547, de: Mietshaus, zurueckstellen: true}
+  Mietshäuser: {qid: Q1577547, de: Mietshaus, zurueckstellen: true}
+  Mehrfamilienhäuser: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Wohnstallhaus: {qid: Q2588110, zurueckstellen: true}
+  Häuslerhaus: {qid: Q11755880, de: Häuslerhaus, zurueckstellen: true}
+  Häusleranwesen: {qid: Q11755880, de: Häuslerhaus, zurueckstellen: true}
+  Häuserzeile: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Wohnhauszeile: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Wohnhausgruppe: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Reihenhausgruppe: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Beamtenwohnhaus: {qid: Q11755880, de: Wohnhaus, zurueckstellen: true}
+  Wohnblock: {qid: Q13402009, zurueckstellen: true}
+  Wohnanlage: {qid: Q12104567, zurueckstellen: true}
+  Ackerbürgerhaus: {qid: Q58036156, zurueckstellen: true}
+  Auszugshaus: {qid: Q500224, zurueckstellen: true}
+  Umgebindehaus: {qid: Q1362233, zurueckstellen: true}
+  Bauernhaus: {qid: Q489357, zurueckstellen: true}
+  Wohnmühlenhaus: {qid: Q11755880, de: Wohnhaus, zurueckstellen: true}
+  Gasthof: {qid: Q5526694, de: Gasthof, zurueckstellen: true}
+  Seitengebäude: {qid: Q3044808}
+  Stallgebäude: {qid: Q1207909}
+  Schule: {qid: Q1244442, de: Schulgebäude}
+  Kirchschule: {qid: Q1244442, de: Schulgebäude}
+  Wegestein: {qid: Q1514471}
+  Betkreuz: {qid: Q2309609, de: Flurkreuz}
+  Steinkreuz: {qid: Q17156398}
+  Gedenkstein: {qid: Q11734477}
+  Kriegerdenkmal: {qid: Q575759}
+  Rittergut: {qid: Q2116450}
+  Vierseithof: {qid: Q2523674}
+  Dreiseithof: {qid: Q1258093}
+  Bauernhof: {qid: Q131596}
+  Mühle: {qid: Q44494}
+  Obermühle: {qid: Q44494, de: Mühle}
+  Niedermühle: {qid: Q44494, de: Mühle}
+  Meilenstein: {qid: Q10145}
+  Postmeilensäule: {qid: Q896635, de: Kursächsische Postmeilensäule}
+  Distanzsäule: {qid: Q896635, de: Kursächsische Postmeilensäule}
+  Forsthaus: {qid: Q1425352}
+  Friedhofskapelle: {qid: Q1457501}
+  Kapelle: {qid: Q108325}
+  Herrenhaus: {qid: Q1802963}
+  Gutshaus: {qid: Q879050}
+  Schloss: {qid: Q751876}
+  Schlosspark: {qid: Q2244647}
+  Parkanlage: {qid: Q22698, de: Park}
+  Postamt: {qid: Q35054}
+  Postgebäude: {qid: Q35054, de: Postamt}
+  Huthaus: {qid: Q1594211}
+  Turnhalle: {qid: Q14092}
+  Brunnen: {qid: Q43483}
+  Brücke: {qid: Q12280}
+  Bogenbrücke: {qid: Q158438}
+  Steinbogenbrücke: {qid: Q18449828}
+  Handschwengelpumpe: {qid: Q625436, de: Schwengelpumpe}
+  Transformatorenhäuschen: {qid: Q478986, de: Transformatorenstation}
+  Transformatorenstation: {qid: Q478986}
+  Transformatorenturm: {qid: Q478986, de: Transformatorenturm}
+  Mundloch: {qid: Q2780955}
+  Stollenmundloch: {qid: Q56193120}
+  # Brandenburg (amtliche Denkmalliste BLDAM, 25.12.2026); QIDs über die gleichnamigen dewiki-Artikel geprüft.
+  # Amtsgericht (Q480477 = Gericht) und Bahnhof (Betriebsstelle) bewusst ohne QID: gemeint ist das Gebäude.
+  Barockes Typenhaus: {qid: Q11755880, de: Wohnhaus, zurueckstellen: true}
+  Mietwohnhaus: {qid: Q1577547, de: Mietshaus, zurueckstellen: true}
+  Mietwohnhäuser: {qid: Q1577547, de: Mietshaus, zurueckstellen: true}
+  Wohnhäuser: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Kolonistenhaus: {qid: Q56292894, zurueckstellen: true}
+  Mittelflurhaus: {qid: Q31839552, zurueckstellen: true}
+  Fachwerkhaus: {qid: Q12020836, zurueckstellen: true}
+  Fachwerkwohnhaus: {qid: Q12020836, de: Fachwerkhaus, zurueckstellen: true}
+  Bürgerhaus: {qid: Q1021106, zurueckstellen: true}
+  Neubauernhaus: {qid: Q11755880, de: Wohnhaus, zurueckstellen: true}
+  Landarbeiterhaus: {qid: Q11755880, de: Wohnhaus, zurueckstellen: true}
+  Gutsarbeiterhaus: {qid: Q11755880, de: Wohnhaus, zurueckstellen: true}
+  Gutsarbeiterhäuser: {qid: Q11755880, de: Wohngebäude, zurueckstellen: true}
+  Wohnstallhaus: {qid: Q2588110, zurueckstellen: true}
+  Dorfkrug: {qid: Q62602544, de: Gaststätte, zurueckstellen: true}
+  Gehöft: {qid: Q123516626}
+  Pfarrgehöft: {qid: Q2082474, de: Pfarrhof}
+  Vierseithof: {qid: Q2523674}
+  Gutshof: {qid: Q12292478}
+  Gutsanlage: {qid: Q12292478, de: Gutsanlage}
+  Gutspark: {qid: Q22698, de: Park}
+  Landschaftspark: {qid: Q15077303, de: Landschaftspark}
+  Wegweiser: {qid: Q22812402}
+  Chausseehaus: {qid: Q1068422}
+  Dorfschmiede: {qid: Q40558, de: Schmiede}
+  Sowjetisches Ehrenmal: {qid: Q1777529}
+  Bahnhofsgebäude: {qid: Q1339195, de: Empfangsgebäude}
+  Kelleranlage: {qid: Q234852, de: Keller}
+  Backhaus: {qid: Q798436}
+  Taubenhaus: {qid: Q4951083}
+  Eiskeller: {qid: Q3666499}
+  Burgruine: {qid: Q63478559}
+  Kaufhaus: {qid: Q216107}
+  Sühnekreuz: {qid: Q1640496}
+  Brennerei: {qid: Q1251750}
+  Bockwindmühle: {qid: Q180997}
+  Holländerwindmühle: {qid: Q1534870}
+  Holländer-Windmühle: {qid: Q1534870, de: Holländerwindmühle}
+  Holländer-Turmwindmühle: {qid: Q1534870, de: Holländerwindmühle}
+  Turmholländerwindmühle: {qid: Q1534870, de: Holländerwindmühle}
+  Wasserwerk: {qid: Q9341055}
+  Amtshaus: {qid: Q480226}
+  Stallscheune: {qid: Q2329391}
+  Stallspeicher: {qid: Q1362225, de: Speicher}
+  Speichergebäude: {qid: Q1362225, de: Speicher}
+  Försterei: {qid: Q22815176}
+  Schützenhaus: {qid: Q14524058}
+  Gedenktafel: {qid: Q721747}
+  # Sachsen-Anhalt (Wikipedia-Listen, 25.12.2026); QIDs über die gleichnamigen dewiki-Artikel geprüft.
+  # Bahnhof und Gerichtsgebäude weiter ohne QID (Betriebsstelle bzw. kein Artikel).
+  Ackerbürgerhaus: {qid: Q132189253, zurueckstellen: true}
+  Ackerbürgerhof: {qid: Q132189253, de: Ackerbürgerhaus, zurueckstellen: true}
+  Kaufmannshaus: {qid: Q93255712, zurueckstellen: true}
+  Kaufmannshof: {qid: Q93255712, de: Kaufmannshaus, zurueckstellen: true}
+  Tagelöhnerhaus: {qid: Q58037722, zurueckstellen: true}
+  Handwerkerhaus: {qid: Q11755880, de: Wohnhaus, zurueckstellen: true}
+  Handwerkerhof: {qid: Q11755880, de: Wohnhaus, zurueckstellen: true}
+  Distanzstein: {qid: Q60982002}
+  Hospital: {qid: Q180370}
+  Forsthof: {qid: Q1425352, de: Forsthaus}
+  Krankenhaus: {qid: Q16917}
+  Kaserne: {qid: Q131263}
+  Taubenturm: {qid: Q948878, de: Taubenturm}
+  Zollhaus: {qid: Q19971117}
+  Stellwerk: {qid: Q910597}
+  Kulturhaus: {qid: Q5061188}
+  Bergwerk: {qid: Q820477}
+  Hüttenwerk: {qid: Q100509052}
+  Feierhalle: {qid: Q26838769}
+  Trauerhalle: {qid: Q12042092}
+  Mühlenhof: {qid: Q1958477}
+  Bauernstein: {qid: Q811311}
+  Vereinshaus: {qid: Q26269197}
+  Kunstteich: {qid: Q746511}

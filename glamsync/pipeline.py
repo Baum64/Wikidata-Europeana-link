@@ -1506,6 +1506,67 @@ def wikidata_labels(client: CachedClient, country: str = "europa", types: list[s
             "files": [p.name for p in files], "en_sources": Counter(p.en_source for p in proposals if p.en)}
 
 
+# --- Denkmale: Dde und Lmul (glamsync/denkmal_texte.py) -----------------------------------
+def monument_texts(client: CachedClient, country: str, part: str) -> dict:
+    """part = "Dde" (deutsche Beschreibungen) oder "Lmul" für Kulturdenkmale (P1435) eines Staats.
+    Liest live, schreibt nur Dateien."""
+    from . import denkmal_texte as M
+    from . import descriptions as D
+    from . import labels as L
+
+    if country not in M.DESIGNATIONS:
+        raise SystemExit(f"Denkmale: kein Denkmalstatus für {country} hinterlegt (denkmal_texte.DESIGNATIONS)")
+    wd = Wikidata(client, patient=True)
+    date = export.today()
+    land = D.COUNTRIES[country]
+    pool = wd.with_designation(country, M.DESIGNATIONS[country])
+    log.info("Denkmale %s: %d Items", country, len(pool))
+    items = wd.entities(pool, M.ITEM_PROPS, languages="|".join(("de", "mul", "en", *D.LOCAL_LANGS)))
+    places = _place_chain(wd, items, languages=land.place_langs)
+    p31 = {c for t in items.values() for c in t["claims"].get("P31", [])}
+    classes = M.build_classes(wd.labels_of(p31, "de"), wd.superclasses(p31))
+    tag = f"{country}_denkmale"
+    files, counts = [], {}
+    if part == "Dde":
+        proposals = M.description_proposals(items, places, classes, country)
+        report = export.out_path(date, f"beschreibungen_{tag}", ".csv", prop="Dde")
+        export.write_description_report(proposals, report)
+        for status in ("neu", "schaerfen", "bundesland", "genauer", "pruefen"):
+            groups = D.description_commands(proposals, status)
+            counts[status] = len(groups)
+            files += export.write_qs_groups(groups, "Dde", tag, status, date)
+        summary = export.out_path(date, f"beschreibungen_{tag}", ".md", prop="Dde")
+        summary.write_text("\n".join(M.summary_lines(country, date, len(items), proposals, counts)), encoding="utf-8")
+        status = Counter(p.status for p in proposals)
+    else:
+        langs = L.country_langs(wd.country_languages([country]), [country])
+        cand = [q for q, t in items.items() if not ({"mul", "en"} & set(t["labels"]))]
+        titles = wd.sitelink_titles(cand, langs)
+        proposals = M.label_proposals(items, places, titles, langs, classes)
+        report = export.out_path(date, f"bezeichnungen_{tag}", ".csv", prop="Lmul")
+        with report.open("w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh, delimiter=";")
+            w.writerow(["qid", "label", "status", "gruppe", "grund", "artikel"])
+            for p in proposals:
+                w.writerow([p.qid, p.value, p.status, p.group, p.reason, " | ".join(titles.get(p.qid, {}).values())])
+        groups = M.label_commands(proposals, "frei")
+        counts["frei"] = len(groups)
+        files += export.write_qs_groups(groups, "Lmul", tag, "frei", date)
+        for old in export.day_dir(date).glob(export.qs_stem(date, "Lmul", tag, "pruefen") + "_part*.txt"):
+            old.unlink()  # früher eine einzige Prüfdatei
+        for g in M.GROUPS:
+            groups = M.label_commands(proposals, "pruefen", g)
+            name = f"{g}_frei" if g in M.FREE_GROUPS else f"pruefen_{g}"
+            for old in export.day_dir(date).glob(export.qs_stem(date, "Lmul", tag, f"pruefen_{g}") + "_part*.txt"):
+                old.unlink()
+            counts[name] = len(groups)
+            files += export.write_qs_groups(groups, "Lmul", tag, name, date)
+        summary = report
+        status = Counter(p.status for p in proposals)
+    return {"date": date, "items": len(items), "counts": counts, "status": status,
+            "summary": summary.name, "report": report.name, "files": [p.name for p in files]}
+
+
 # --- Deutsche Beschreibungen „<Art> in <Ort>, Deutschland“ --------------------------------
 def _place_chain(wd: Wikidata, items: dict[str, dict], extra: set[str] = frozenset(),
                  languages: str = "de|mul") -> dict[str, dict]:
